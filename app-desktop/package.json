@@ -13,6 +13,7 @@
   "scripts": {
     "build:stage": "node scripts/build-stage.mjs",
     "build:stage:if-missing": "node scripts/build-stage.mjs --if-missing",
+    "icons": "node scripts/make-icons.mjs",
     "build:main": "esbuild src/main/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/main/index.cjs --external:electron",
     "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/preload/index.cjs --external:electron",
     "build:renderer": "node scripts/build-renderer.js",
