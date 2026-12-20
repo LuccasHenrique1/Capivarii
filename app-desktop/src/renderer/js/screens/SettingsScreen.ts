@@ -712,7 +712,7 @@ function renderAppearancePage(state: any, accents: any[]): string {
 function renderAboutPage(state: any): string {
   const autoDownload = state.settings?.autoDownloadUpdates !== false;
   const linkBtn = (id: string, label: string, primary = false) =>
-    `<button class="${primary ? 'btn-primary' : 'btn-secondary'} plate-button settings-fixed-btn about-link" data-link="${id}">${esc(label)}</button>`;
+    `<button class="${primary ? 'btn-primary' : 'btn-secondary'} plate-button about-link" data-link="${id}">${esc(label)}</button>`;
   const licenseBtn = (id: string) =>
     `<button class="btn-secondary plate-button about-license-btn" data-license="${id}">${esc(t(LICENSE_TEXTS[id].label))}</button>`;
   return `

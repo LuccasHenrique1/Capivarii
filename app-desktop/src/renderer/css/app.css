@@ -4362,6 +4362,10 @@ body.reduce-motion *::after {
   border: 1px solid var(--plate-border);
 }
 .online-soon-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  white-space: nowrap;
   font-size: 11px;
   font-weight: 800;
   background: var(--accent-subtle, rgba(63, 207, 192, 0.14));
@@ -4417,14 +4421,17 @@ body.reduce-motion *::after {
   flex-wrap: wrap;
   gap: 8px;
 }
-.about-links .settings-fixed-btn,
+.about-link,
 .about-license-btn {
+  flex: 0 0 auto;
   width: auto;
   min-width: 0;
-  height: 30px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0 16px;
   font-size: 12px;
+  font-weight: 700;
   border-radius: 9999px;
+  white-space: nowrap;
 }
 .license-text {
   max-height: 60vh;
