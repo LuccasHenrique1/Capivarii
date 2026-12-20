@@ -795,12 +795,16 @@ function setupCarousel(
     shelf?.setItems(shelfItems, cards[carouselIndex].dataset.romId || null);
   };
 
-  const move = (delta: number) => {
+  // Wheel and drag pass focus = true so Enter opens the case the mouse just brought forward.
+  const move = (delta: number, focus = box.contains(document.activeElement)) => {
     const next = Math.max(0, Math.min(count - 1, carouselIndex + delta));
-    if (next === carouselIndex) return;
+    if (next === carouselIndex) {
+      if (focus) cards[carouselIndex].focus({ preventScroll: true });
+      return;
+    }
     carouselIndex = next;
     sfx.play('hover');
-    update(box.contains(document.activeElement));
+    update(focus);
   };
 
   update();
@@ -845,7 +849,7 @@ function setupCarousel(
     if (dragStart === null) return;
     const delta = e.clientX - dragStart;
     dragStart = null;
-    if (dragged && Math.abs(delta) > 40) move(delta < 0 ? 1 : -1);
+    if (dragged && Math.abs(delta) > 40) move(delta < 0 ? 1 : -1, true);
     // The click that ends a drag fires right after pointerup; clear the flag once it has
     // been swallowed, or a drag released off a card would eat the next Enter or click.
     if (dragged) setTimeout(() => (dragged = false), 0);
@@ -861,7 +865,7 @@ function setupCarousel(
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       if (now - lastWheel < 160 || Math.abs(delta) < 8) return;
       lastWheel = now;
-      move(delta > 0 ? 1 : -1);
+      move(delta > 0 ? 1 : -1, true);
     },
     { passive: false }
   );

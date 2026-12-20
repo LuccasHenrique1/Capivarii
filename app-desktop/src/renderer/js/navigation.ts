@@ -144,7 +144,11 @@ class NavigationManager {
   }
 
   private handleKeyDown(e: KeyboardEvent) {
-    if (e.key === 'Tab' || e.key.startsWith('Arrow')) this.setModality('keyboard');
+    // Enter/Space/Esc count too: after picking a case with the mouse, Enter opens the game page and
+    // its "Jogar" button should take focus so a second Enter launches the game.
+    if (e.key === 'Tab' || e.key.startsWith('Arrow') || e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+      this.setModality('keyboard');
+    }
     if (e.defaultPrevented) return;
 
     const target = e.target as HTMLElement | null;
