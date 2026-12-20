@@ -885,7 +885,7 @@ export async function acceptFriendRequest(
 
   if (state.profile.id && emuApi.coordinator?.answerFriendRequest) {
     emuApi.coordinator
-      .answerFriendRequest(state.profile.id, normalized, true, state.profile.name || 'Joueur')
+      .answerFriendRequest(state.profile.id, normalized, true, state.profile.name || 'Jogador')
       .catch(() => {});
   }
   if (state.profile.id && emuApi.coordinator?.clearFriendRequestInbox) {
@@ -908,7 +908,7 @@ export async function declineFriendRequest(code: string): Promise<void> {
 
   if (state.profile.id && emuApi.coordinator?.answerFriendRequest) {
     emuApi.coordinator
-      .answerFriendRequest(state.profile.id, normalized, false, state.profile.name || 'Joueur')
+      .answerFriendRequest(state.profile.id, normalized, false, state.profile.name || 'Jogador')
       .catch(() => {});
   }
   if (state.profile.id && emuApi.coordinator?.clearFriendRequestInbox) {
@@ -1027,7 +1027,7 @@ export async function addFriendWithSync(
 
   // Send real-time friend request to the added user via coordinator (/friends/request)
   if (myCode && emuApi.coordinator?.sendFriendRequest) {
-    emuApi.coordinator.sendFriendRequest(normalized, myCode, state.profile.name || 'Joueur').catch(() => {});
+    emuApi.coordinator.sendFriendRequest(normalized, myCode, state.profile.name || 'Jogador').catch(() => {});
   }
 
   const cfg = await emuApi.config.get();

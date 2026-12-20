@@ -1,14 +1,14 @@
 {
-  "name": "emufii",
-  "version": "2.0.4",
-  "description": "Play your emulators online with friends, using a six-character code",
+  "name": "capivarii",
+  "version": "0.1.0",
+  "description": "Capivarii: jogue seus emuladores com os amigos (fork do Emufii)",
   "type": "module",
   "main": "dist/main/index.cjs",
-  "author": "Emufii contributors <support@emufii.eu>",
+  "author": "Capivarii contributors",
   "license": "AGPL-3.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jojodogm-ctrl/emufii"
+    "url": "https://github.com/LuccasHenrique1/Capivarii"
   },
   "scripts": {
     "build:stage": "node scripts/build-stage.mjs",
@@ -30,5 +30,6 @@
     "electron-builder": "^25.1.8",
     "esbuild": "^0.24.0",
     "typescript": "^5.7.2"
-  }
+  },
+  "productName": "Capivarii"
 }

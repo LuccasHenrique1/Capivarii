@@ -1,6 +1,6 @@
-appId: eu.emufii.desktop
-productName: Emufii
-copyright: Copyright © 2026 Emufii contributors
+appId: io.github.luccashenrique1.capivarii
+productName: Capivarii
+copyright: "Copyright © 2026 Capivarii contributors. Based on Emufii © 2026 Emufii contributors (AGPL-3.0)."
 
 directories:
   output: release
@@ -13,9 +13,18 @@ files:
 extraResources:
   - from: "src/renderer/assets/ps2/emufii-ps2-net.ps2"
     to: "ps2/emufii-ps2-net.ps2"
+  # AGPL-3.0: the project licence, the upstream notices and every third-party licence ship with the app.
+  - from: "../LICENSE"
+    to: "licenses/LICENSE-AGPL-3.0.txt"
+  - from: "../NOTICE.md"
+    to: "licenses/EMUFII-NOTICE.md"
+  - from: "../licenses"
+    to: "licenses/third-party"
+  - from: "src/renderer/vendor/licenses"
+    to: "licenses/3d-models"
 
 linux:
-  maintainer: "Emufii Contributors <support@emufii.eu>"
+  maintainer: "Capivarii contributors"
   target:
     - target: AppImage
       arch:
@@ -32,8 +41,8 @@ linux:
   category: Game
   icon: build/icon.png
   desktop:
-    Name: Emufii
-    Comment: Play your emulators online with friends
+    Name: Capivarii
+    Comment: Jogue seus emuladores com os amigos
     Categories: Game;Emulator;Network;
 
 win:
@@ -53,12 +62,17 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+  shortcutName: Capivarii
+  artifactName: "Capivarii-Setup-${version}-${arch}.${ext}"
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   installerHeader: build/installerHeader.bmp
   installerSidebar: build/installerSidebar.bmp
   uninstallerSidebar: build/uninstallerSidebar.bmp
   installerHeaderIcon: build/icon.ico
+
+portable:
+  artifactName: "Capivarii-Portable-${version}-${arch}.${ext}"
 
 mac:
   target:

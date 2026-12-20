@@ -993,7 +993,7 @@ function renderProfileTab(): string {
         </button>
         <div class="profile-name-block">
           <label class="panel-section-label" for="inlineNickInput">Nickname</label>
-          <input type="text" id="inlineNickInput" class="profile-name-input" value="${esc(profile.name || 'Joueur')}" maxlength="24" spellcheck="false" title="Click to rename">
+          <input type="text" id="inlineNickInput" class="profile-name-input" value="${esc(profile.name || 'Jogador')}" maxlength="24" spellcheck="false" title="Click to rename">
         </div>
         <div class="presence-picker" id="presenceDropdownContainer">
           <button class="presence-btn" id="btnTogglePresence" aria-haspopup="menu" aria-expanded="${presenceMenuOpen}">
@@ -1044,7 +1044,7 @@ function attachProfileListeners(panel: HTMLElement) {
 
   const saveNick = async () => {
     if (!nickInput) return;
-    const newName = nickInput.value.trim() || 'Joueur';
+    const newName = nickInput.value.trim() || 'Jogador';
     nickInput.value = newName;
     if (newName === store.get().profile.name) return;
     await emuApi.config.updateProfile({ name: newName });
@@ -1058,7 +1058,7 @@ function attachProfileListeners(panel: HTMLElement) {
       e.preventDefault();
       nickInput.blur();
     } else if (e.key === 'Escape') {
-      nickInput.value = store.get().profile.name || 'Joueur';
+      nickInput.value = store.get().profile.name || 'Jogador';
     }
   });
   nickInput?.addEventListener('blur', saveNick);

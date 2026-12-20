@@ -51,7 +51,7 @@ export interface AppConfig {
     pendingFriendRequests?: FriendRequestItem[];
     pendingSessionInvites?: SessionInviteEntry[];
     steamGridDbKey?: string;
-    language: 'system' | 'en' | 'es' | 'fr';
+    language: 'pt-BR' | 'en';
     hiddenConsoles: string[];
     hideIncompatible: boolean;
     notifyFriends: boolean;
@@ -62,7 +62,8 @@ export interface AppConfig {
 
 export function getSpecialRomDirectory(): string {
   const home = app.getPath('home');
-  return path.join(home, 'Emufii', 'ROMs');
+  // Capivarii keeps its own ROM folder so it never mixes with an Emufii install on the same PC.
+  return path.join(home, 'Capivarii', 'ROMs');
 }
 
 export function ensureSpecialRomDirectory(): string {
@@ -120,7 +121,7 @@ export class Storage {
 
     const profile = {
       id,
-      name: loaded.profile?.name || 'Joueur',
+      name: loaded.profile?.name || 'Jogador',
       avatarDataUrl: loaded.profile?.avatarDataUrl || null,
       ownerKey,
     };
@@ -154,7 +155,8 @@ export class Storage {
       soundEffects: loaded.settings?.soundEffects !== false,
       libraryLayout: loaded.settings?.libraryLayout || 'carousel',
       librarySort: loaded.settings?.librarySort || 'console',
-      coordinatorUrl: loaded.settings?.coordinatorUrl || 'https://coord.emufii.xyz',
+      // Etapa 1: no coordinator. Etapa 2 points this at the Tailscale-based backend.
+      coordinatorUrl: loaded.settings?.coordinatorUrl || '',
       customEmulatorPaths: loaded.settings?.customEmulatorPaths || {},
       hiddenRoms: loaded.settings?.hiddenRoms || [],
       customTitles: loaded.settings?.customTitles || {},
@@ -166,7 +168,7 @@ export class Storage {
       pendingFriendRequests: loaded.settings?.pendingFriendRequests || [],
       pendingSessionInvites: loaded.settings?.pendingSessionInvites || [],
       steamGridDbKey: loaded.settings?.steamGridDbKey || '',
-      language: (loaded.settings?.language as any) || 'system',
+      language: loaded.settings?.language === 'en' ? 'en' : 'pt-BR',
       hiddenConsoles: loaded.settings?.hiddenConsoles || [],
       hideIncompatible: !!loaded.settings?.hideIncompatible,
       notifyFriends: loaded.settings?.notifyFriends !== false,
@@ -371,7 +373,7 @@ export class Storage {
   resetProfile() {
     this.config.profile = {
       id: generateFriendCode(),
-      name: 'Joueur',
+      name: 'Jogador',
       avatarDataUrl: null,
       ownerKey: crypto.randomBytes(32).toString('hex'),
     };

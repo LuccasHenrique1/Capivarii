@@ -14,8 +14,18 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(here, '..');
 const media = path.resolve(appRoot, '..', 'android-3.0', 'project', 'shared', 'physical-media');
 const output = path.join(appRoot, 'src', 'renderer', 'vendor', 'emufii-stage.js');
+// Credits and licence texts of the 3D models and three.js travel with the bundle (shown in Sobre / About).
+const licensesOut = path.join(appRoot, 'src', 'renderer', 'vendor', 'licenses');
+const LICENSE_FILES = [
+  ['assets/LICENSES.md', 'LICENSES.md'],
+  ['assets/models/CC-BY-4.0.txt', 'CC-BY-4.0.txt'],
+  ['assets/models/CC-BY-SA-4.0.txt', 'CC-BY-SA-4.0.txt'],
+  ['assets/models/CC0-1.0.txt', 'CC0-1.0.txt'],
+  ['node_modules/three/LICENSE', 'THREE-LICENSE.txt'],
+];
 
-if (process.argv.includes('--if-missing') && fs.existsSync(output)) {
+const complete = () => fs.existsSync(output) && LICENSE_FILES.every(([, name]) => fs.existsSync(path.join(licensesOut, name)));
+if (process.argv.includes('--if-missing') && complete()) {
   console.log(`[build:stage] ${path.relative(appRoot, output)} already exists, skipping.`);
   process.exit(0);
 }
@@ -59,6 +69,11 @@ run(process.execPath, [
   '--loader:.glb=dataurl', '--legal-comments=eof',
   `--outfile=${output}`,
 ], media);
+
+// 4. Licence texts.
+fs.mkdirSync(licensesOut, { recursive: true });
+for (const [from, name] of LICENSE_FILES) fs.copyFileSync(path.join(media, from), path.join(licensesOut, name));
+console.log(`[build:stage] copied ${LICENSE_FILES.length} licence files to ${path.relative(appRoot, licensesOut)}`);
 
 const size = (fs.statSync(output).size / 1024 / 1024).toFixed(1);
 console.log(`[build:stage] wrote ${path.relative(appRoot, output)} (${size} MB)`);

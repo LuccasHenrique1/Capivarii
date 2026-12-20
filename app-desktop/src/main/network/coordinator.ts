@@ -207,7 +207,7 @@ export class CoordinatorClient {
       hostReady: json.host_ready !== false,
       members: (json.members || []).map((m: any) => ({
         id: m.id,
-        name: m.name || 'Joueur',
+        name: m.name || 'Jogador',
         forSeconds: m.for_s || 0,
         avatar: m.avatar || null,
       })),
