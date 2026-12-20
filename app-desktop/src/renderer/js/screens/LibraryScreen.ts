@@ -846,6 +846,9 @@ function setupCarousel(
     const delta = e.clientX - dragStart;
     dragStart = null;
     if (dragged && Math.abs(delta) > 40) move(delta < 0 ? 1 : -1);
+    // The click that ends a drag fires right after pointerup; clear the flag once it has
+    // been swallowed, or a drag released off a card would eat the next Enter or click.
+    if (dragged) setTimeout(() => (dragged = false), 0);
   });
 
   let lastWheel = 0;
