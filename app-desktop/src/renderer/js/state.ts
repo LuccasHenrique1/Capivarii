@@ -46,7 +46,7 @@ export interface AppState {
     pendingFriendRequests?: FriendRequestItem[];
     pendingSessionInvites?: SessionInviteEntry[];
     steamGridDbKey?: string;
-    language: 'system' | 'en' | 'es' | 'fr';
+    language: 'pt-BR' | 'en';
     hiddenConsoles: string[];
     hideIncompatible: boolean;
     notifyFriends: boolean;
@@ -93,7 +93,7 @@ class StateStore {
   private state: AppState = {
     currentScreen: 'splash',
     screenHistory: [],
-    profile: { id: '', name: 'Joueur', avatarDataUrl: null },
+    profile: { id: '', name: 'Jogador', avatarDataUrl: null },
     settings: {
       romDirectories: [],
       romFiles: [],
@@ -103,7 +103,7 @@ class StateStore {
       soundEffects: true,
       libraryLayout: 'carousel',
       librarySort: 'console',
-      coordinatorUrl: 'https://coord.emufii.xyz',
+      coordinatorUrl: '',
       customEmulatorPaths: {},
       hiddenRoms: [],
       customTitles: {},
@@ -115,7 +115,7 @@ class StateStore {
       pendingFriendRequests: [],
       pendingSessionInvites: [],
       steamGridDbKey: '',
-      language: 'system',
+      language: 'pt-BR',
       hiddenConsoles: [],
       hideIncompatible: false,
       notifyFriends: true,

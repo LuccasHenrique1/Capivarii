@@ -19,13 +19,13 @@ interface InstallerState {
 
 const emuApi = (window as any).emufii;
 
-const defaultWinPath = 'C:\\Users\\Default\\AppData\\Local\\Programs\\Emufii';
+const defaultWinPath = 'C:\\Users\\Default\\AppData\\Local\\Programs\\Capivarii';
 const isWindows = typeof navigator !== 'undefined' && /win/i.test(navigator.userAgent || '');
 
 const state: InstallerState = {
   stage: 'setup',
   lang: 'es',
-  installPath: 'C:\\Program Files\\Emufii',
+  installPath: 'C:\\Program Files\\Capivarii',
   createDesktopShortcut: true,
   createStartMenuShortcut: true,
   autoProvisionKeys: true,
@@ -37,8 +37,8 @@ const state: InstallerState = {
 
 const I18N = {
   es: {
-    titlebar: 'Instalador de Emufii',
-    heroTitle: 'Instalar Emufii',
+    titlebar: 'Instalador de Capivarii',
+    heroTitle: 'Instalar Capivarii',
     heroSub: 'Juega tus emuladores favoritos en línea con amigos mediante un simple código de 6 caracteres.',
     version: 'v2.0.4 • 64-bit',
     pathTitle: 'Directorio de Instalación',
@@ -48,28 +48,28 @@ const I18N = {
     optDesktop: 'Crear acceso directo en el Escritorio',
     optDesktopSub: 'Inicia tus juegos con un solo clic desde la pantalla principal.',
     optStartMenu: 'Anclar al Menú Inicio',
-    optStartMenuSub: 'Registra Emufii en las aplicaciones de tu sistema operativo.',
+    optStartMenuSub: 'Registra Capivarii en las aplicaciones de tu sistema operativo.',
     optKeys: 'Auto-configurar perfiles de emuladores a 60 FPS',
     optKeysSub: 'Configuración automática de gráficos, shaders y sincronización de cuadros.',
     optProtocol: 'Asociar protocolo de enlace web (emufii://)',
     optProtocolSub: 'Permite unirte a salas multijugador con un clic desde el navegador.',
     cancel: 'Cancelar',
     installNow: 'Instalar Ahora',
-    installingTitle: 'Instalando Emufii...',
+    installingTitle: 'Instalando Capivarii...',
     step1: 'Verificando dependencias del sistema y controladores',
     step2: 'Descomprimiendo binarios del núcleo y librerías 64-bit',
     step3: 'Configurando perfiles optimizados a 60 FPS para emuladores',
     step4: 'Aprovisionando túnel de red WireGuard y adaptadores virtuales',
     step5: 'Creando accesos directos y registrando asociaciones',
     completeTitle: '¡Instalación Completada!',
-    completeSub: 'Emufii se ha instalado con éxito en tu equipo. Todas las configuraciones a 60 FPS y el motor de red están listos.',
-    launchCheck: 'Iniciar Emufii ahora',
-    finishBtn: 'Iniciar Emufii',
+    completeSub: 'Capivarii se ha instalado con éxito en tu equipo. Todas las configuraciones a 60 FPS y el motor de red están listos.',
+    launchCheck: 'Iniciar Capivarii ahora',
+    finishBtn: 'Iniciar Capivarii',
     closeBtn: 'Cerrar',
   },
   en: {
-    titlebar: 'Emufii Setup',
-    heroTitle: 'Install Emufii',
+    titlebar: 'Capivarii Setup',
+    heroTitle: 'Install Capivarii',
     heroSub: 'Play your favorite emulators online with friends using a simple 6-character code.',
     version: 'v2.0.4 • 64-bit',
     pathTitle: 'Installation Directory',
@@ -79,23 +79,23 @@ const I18N = {
     optDesktop: 'Create Desktop shortcut',
     optDesktopSub: 'Launch your sessions quickly from your main desktop.',
     optStartMenu: 'Add to Start Menu',
-    optStartMenuSub: 'Registers Emufii into your system applications list.',
+    optStartMenuSub: 'Registers Capivarii into your system applications list.',
     optKeys: 'Auto-configure 60 FPS emulator profiles',
     optKeysSub: 'Automatic configuration of graphics backends, shaders & frame pacing.',
     optProtocol: 'Associate web protocol (emufii://)',
     optProtocolSub: 'Join multiplayer rooms with 1-click links directly from the browser.',
     cancel: 'Cancel',
     installNow: 'Install Now',
-    installingTitle: 'Installing Emufii...',
+    installingTitle: 'Installing Capivarii...',
     step1: 'Verifying system dependencies and drivers',
     step2: 'Extracting core binaries and 64-bit runtime libraries',
     step3: 'Configuring 60 FPS emulator profiles and shaders',
     step4: 'Provisioning low-latency WireGuard network tunnel',
     step5: 'Creating shortcuts and registering file associations',
     completeTitle: 'Installation Complete!',
-    completeSub: 'Emufii has been successfully installed. All 60 FPS emulator profiles and netplay services are ready.',
-    launchCheck: 'Launch Emufii now',
-    finishBtn: 'Launch Emufii',
+    completeSub: 'Capivarii has been successfully installed. All 60 FPS emulator profiles and netplay services are ready.',
+    launchCheck: 'Launch Capivarii now',
+    finishBtn: 'Launch Capivarii',
     closeBtn: 'Close',
   },
 };
@@ -182,7 +182,7 @@ function renderSetupStage(main: HTMLElement, footer: HTMLElement) {
     <div class="installer-hero">
       <div class="installer-logo-wrapper">
         <div class="installer-logo-glow"></div>
-        <img src="./assets/logo.png" alt="Emufii" class="installer-logo-img">
+        <img src="./assets/logo.png" alt="Capivarii" class="installer-logo-img">
       </div>
       <div class="installer-hero-text">
         <h1>
@@ -285,7 +285,7 @@ function renderSetupStage(main: HTMLElement, footer: HTMLElement) {
 
   footer.innerHTML = `
     <div class="installer-footer-left">
-      <span>Emufii Open Source • AGPL-3.0</span>
+      <span>Capivarii Open Source • AGPL-3.0</span>
     </div>
     <div class="installer-footer-actions">
       <button class="installer-btn-cancel" id="btnCancel">${t('cancel')}</button>
@@ -361,7 +361,7 @@ function renderInstallingStage(main: HTMLElement, footer: HTMLElement) {
     <div class="installer-progress-view">
       <div class="installer-progress-logo">
         <div class="installer-logo-glow" style="opacity: 0.7; transform: scale(1.2);"></div>
-        <img src="./assets/logo.png" alt="Emufii" class="installer-logo-img" style="width: 72px; height: 72px;">
+        <img src="./assets/logo.png" alt="Capivarii" class="installer-logo-img" style="width: 72px; height: 72px;">
       </div>
 
       <div class="installer-progress-title">${t('installingTitle')}</div>
@@ -434,7 +434,7 @@ function renderCompleteStage(main: HTMLElement, footer: HTMLElement) {
 
   footer.innerHTML = `
     <div class="installer-footer-left">
-      <span>Emufii v2.0.4 Ready</span>
+      <span>Capivarii v0.1.0 Ready</span>
     </div>
     <div class="installer-footer-actions">
       <button class="installer-btn-install" id="btnFinish">

@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { esc } from './html.js';
 import { sfx } from './sfx.js';
 
@@ -87,8 +88,8 @@ export function promptText(opts: {
       <input type="text" class="cloud-input modal-input" data-autofocus maxlength="${opts.maxLength || 80}"
         value="${esc(opts.value || '')}" placeholder="${esc(opts.placeholder || '')}" spellcheck="false">
       <div class="modal-actions">
-        <button class="btn-secondary plate-button" data-action="cancel">Cancel</button>
-        <button class="btn-primary plate-button" data-action="ok">${esc(opts.confirmLabel || 'Save')}</button>
+        <button class="btn-secondary plate-button" data-action="cancel">${esc(t('cancel'))}</button>
+        <button class="btn-primary plate-button" data-action="ok">${esc(opts.confirmLabel || t('save'))}</button>
       </div>
     `,
       { label: opts.title, onClose: () => resolve(result) }

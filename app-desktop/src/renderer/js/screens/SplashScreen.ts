@@ -1,11 +1,12 @@
+import { t } from '../i18n.js';
 import { store } from '../state.js';
 import { sfx } from '../sfx.js';
 
 export function renderSplashScreen(container: HTMLElement) {
   container.innerHTML = `
     <div class="splash-view">
-      <img src="./assets/logo.png" alt="Emufii" class="splash-logo" draggable="false">
-      <div class="signal-pips" role="progressbar" aria-label="Loading">
+      <img src="./assets/logo.png" alt="Capivarii" class="splash-logo" draggable="false">
+      <div class="signal-pips" role="progressbar" aria-label="${t('loading')}">
         <span class="signal-pip"></span>
         <span class="signal-pip"></span>
         <span class="signal-pip"></span>
