@@ -1,11 +1,56 @@
 import { store } from '../state.js';
 import { sfx } from '../sfx.js';
-import { t, getActiveLanguage } from '../i18n.js';
+import { t, tCount, gamesLabel, LANGUAGES, applyStaticTranslations } from '../i18n.js';
 import { esc } from '../html.js';
 import { withTransition } from '../motion.js';
 import { resolveTheme } from '../theme.js';
 import { ensureEmulator } from '../components/EmulatorDownloadModal.js';
 import { openUpdateModal } from '../components/UpdateModal.js';
+import { openModal } from '../dialogs.js';
+import { ONLINE_ENABLED } from '../../../shared/online.js';
+import pkg from '../../../../package.json' with { type: 'json' };
+
+const APP_VERSION: string = (pkg as any).version || '0.1.0';
+const LINKS = {
+  capivarii: 'https://github.com/LuccasHenrique1/Capivarii',
+  capivariiIssues: 'https://github.com/LuccasHenrique1/Capivarii/issues',
+  emufii: 'https://github.com/jojodogm-ctrl/emufii',
+  noobiez: 'https://github.com/Noobiez16',
+  agpl: 'https://www.gnu.org/licenses/agpl-3.0.html',
+};
+
+function openLink(url: string) {
+  const emuApi = (window as any).emufii;
+  if (emuApi?.openExternal) emuApi.openExternal(url);
+  else window.open(url, '_blank');
+}
+
+// Licence texts bundled with the app (vendor/licenses comes from npm run build:stage).
+const LICENSE_TEXTS: Record<string, { label: string; file: string }> = {
+  models: { label: 'about_models_credits', file: './vendor/licenses/LICENSES.md' },
+  ccby: { label: 'about_license_cc_by', file: './vendor/licenses/CC-BY-4.0.txt' },
+  ccbysa: { label: 'about_license_cc_by_sa', file: './vendor/licenses/CC-BY-SA-4.0.txt' },
+  cc0: { label: 'about_license_cc0', file: './vendor/licenses/CC0-1.0.txt' },
+  three: { label: 'about_license_three', file: './vendor/licenses/THREE-LICENSE.txt' },
+  font: { label: 'about_license_font', file: './assets/fonts/ROUNDED-MPLUS-OFL.txt' },
+};
+
+async function showLicenseText(id: string) {
+  const entry = LICENSE_TEXTS[id];
+  if (!entry) return;
+  let text = '';
+  try {
+    const res = await fetch(entry.file);
+    text = res.ok ? await res.text() : '';
+  } catch {}
+  const modal = openModal(
+    `<h3 class="modal-title">${esc(t(entry.label))}</h3>
+     <pre class="license-text">${esc(text || t('license_load_failed'))}</pre>
+     <div class="modal-actions"><button class="btn-primary plate-button" data-action="close" data-autofocus>${esc(t('close'))}</button></div>`,
+    { width: 720, label: t(entry.label) }
+  );
+  modal.window.querySelector('[data-action="close"]')?.addEventListener('click', () => modal.close());
+}
 
 export type SettingsView = 'general' | 'library' | 'consoles' | 'emulators' | 'appearance' | 'about' | 'crashlogs';
 
@@ -35,14 +80,14 @@ export function renderSettingsScreen(container: HTMLElement) {
   const emuApi = (window as any).emufii;
 
   const accents: { id: string; name: string; hex: string }[] = [
-    { id: 'teal', name: 'Signature Teal', hex: '#3FCFC0' },
-    { id: 'coral', name: 'Coral', hex: '#EE6FA3' },
-    { id: 'cyan', name: 'Electric Cyan', hex: '#38E1FF' },
-    { id: 'purple', name: 'Violet Plum', hex: '#8E93EC' },
-    { id: 'green', name: 'Emerald Green', hex: '#3BC4A6' },
-    { id: 'yellow', name: 'Amber Glow', hex: '#E3A83C' },
-    { id: 'red', name: 'Ruby Sunset', hex: '#F0796A' },
-    { id: 'blue', name: 'Sky Blue', hex: '#82AFE6' },
+    { id: 'teal', name: t('accent_teal'), hex: '#3FCFC0' },
+    { id: 'coral', name: t('accent_coral'), hex: '#EE6FA3' },
+    { id: 'cyan', name: t('accent_cyan'), hex: '#38E1FF' },
+    { id: 'purple', name: t('accent_purple'), hex: '#8E93EC' },
+    { id: 'green', name: t('accent_green'), hex: '#3BC4A6' },
+    { id: 'yellow', name: t('accent_yellow'), hex: '#E3A83C' },
+    { id: 'red', name: t('accent_red'), hex: '#F0796A' },
+    { id: 'blue', name: t('accent_blue'), hex: '#82AFE6' },
   ];
 
   renderSettingsLayout(container, currentView, state, accents, emuApi);
@@ -269,8 +314,22 @@ function renderDetailBody(view: SettingsView, state: any, accents: any[]): strin
 }
 
 // 1. General page
+function renderOnlineSoonSection(): string {
+  return `
+    <div class="settings-section-header">${t('online_section')}</div>
+    <div class="settings-clean-group">
+      <div class="settings-clean-row">
+        <div>
+          <div class="settings-label">${t('online_status')}</div>
+          <div class="settings-sublabel">${t('online_status_sub')}</div>
+        </div>
+        <span class="badge online-soon-badge">${t('online_soon_short')}</span>
+      </div>
+    </div>`;
+}
+
 function renderGeneralPage(state: any): string {
-  const currentLang = state.settings.language || 'system';
+  const currentLang = state.settings.language === 'en' ? 'en' : 'pt-BR';
 
   return `
     <div class="settings-section-header">${t('general')}</div>
@@ -282,12 +341,7 @@ function renderGeneralPage(state: any): string {
         </div>
         <div class="segmented-control">
           <span class="segmented-glider"></span>
-          ${[
-            { id: 'system', name: 'System' },
-            { id: 'en', name: 'English' },
-            { id: 'es', name: 'Español' },
-            { id: 'fr', name: 'Français' },
-          ]
+          ${LANGUAGES
             .map(
               (l) => `
             <button class="segmented-item ${currentLang === l.id ? 'active' : ''}" data-lang-val="${l.id}">
@@ -298,7 +352,16 @@ function renderGeneralPage(state: any): string {
             .join('')}
         </div>
       </div>
+    </div>
+    ${ONLINE_ENABLED ? renderOnlineSettings(state) : renderOnlineSoonSection()}
+  `;
+}
 
+// Emufii coordinator / WireGuard settings. Kept for etapa 2; hidden while ONLINE_ENABLED is false.
+function renderOnlineSettings(state: any): string {
+  return `
+    <div class="settings-section-header">${t('online_section')}</div>
+    <div class="settings-clean-group">
       <div class="settings-clean-row">
         <div>
           <div class="settings-label">${t('friend_alerts')}</div>
@@ -319,7 +382,7 @@ function renderGeneralPage(state: any): string {
           <div class="settings-sublabel">${t('coordinator_url_sub')}</div>
         </div>
         <div style="display: flex; gap: 8px;">
-          <input type="text" id="inputCoordinatorUrl" class="plate" value="${state.settings.coordinatorUrl}" style="padding: 7px 12px; font-size: 12px; width: 220px; border-radius: 10px; color: var(--ink-primary);">
+          <input type="text" id="inputCoordinatorUrl" class="plate" value="${esc(state.settings.coordinatorUrl || '')}" style="padding: 7px 12px; font-size: 12px; width: 220px; border-radius: 10px; color: var(--ink-primary);">
           <button class="btn-secondary plate-button" id="btnSaveCoordUrl" style="height: 32px; padding: 0 14px; font-size: 12px; border-radius: 9999px;">${t('save')}</button>
         </div>
       </div>
@@ -348,7 +411,7 @@ function renderGeneralPage(state: any): string {
           <div class="settings-label">${t('tunnel_specs')}</div>
           <div class="settings-sublabel">${t('tunnel_specs_sub')}</div>
         </div>
-        <span class="badge" style="font-size: 11px; font-weight: 800; background: rgba(16, 185, 129, 0.15); color: #10b981;">OPTIMIZED</span>
+        <span class="badge" style="font-size: 11px; font-weight: 800; background: rgba(16, 185, 129, 0.15); color: #10b981;">OK</span>
       </div>
     </div>
   `;
@@ -377,7 +440,7 @@ function renderLibraryPage(state: any): string {
           ${t('add_folder')}
         </button>
         <button class="btn-secondary plate-button" id="btnOpenSpecialDir" style="height: 28px; padding: 0 10px; font-size: 11px; font-weight: 700; border-radius: 9999px; color: var(--accent-bright); border-color: var(--accent-subtle);" title="${t('open_special_folder')}">
-          ⭐ Vault
+          ⭐ ${t('vault')}
         </button>
         <button class="btn-secondary plate-button" id="btnRescan" style="height: 28px; padding: 0 10px; font-size: 11px; font-weight: 700; border-radius: 9999px;">
           ${t('rescan_library')}
@@ -393,7 +456,7 @@ function renderLibraryPage(state: any): string {
             ? `<div style="font-size: 12px; color: var(--ink-secondary); padding: 12px 16px;">${t('no_directories')}</div>`
             : dirs
                 .map((dir, idx) => {
-                  const isSpecial = dir.includes('Emufii/ROMs') || dir.endsWith('/ROMs') || dir.endsWith('\\ROMs');
+                  const isSpecial = /[\\/]Capivarii[\\/]ROMs$/i.test(dir);
                   const isTarget = dir === selectedTargetDir;
                   return `
                     <div class="path-clean-row ${isTarget ? 'target-active' : ''}" style="padding: 8px 14px;">
@@ -403,8 +466,8 @@ function renderLibraryPage(state: any): string {
                         </div>
                         ${
                           isSpecial
-                            ? `<span class="badge" style="font-size: 9.5px; font-weight: 800; background: rgba(56, 225, 255, 0.15); color: var(--accent-bright); border: 1px solid var(--accent-subtle);">⭐ VAULT</span>`
-                            : `<span class="badge" style="font-size: 9.5px; font-weight: 800; background: var(--plate-bg);">${idx === 0 ? 'PRIMARY' : 'FOLDER'}</span>`
+                            ? `<span class="badge" style="font-size: 9.5px; font-weight: 800; background: rgba(56, 225, 255, 0.15); color: var(--accent-bright); border: 1px solid var(--accent-subtle);">⭐ ${t('vault_badge')}</span>`
+                            : `<span class="badge" style="font-size: 9.5px; font-weight: 800; background: var(--plate-bg);">${idx === 0 ? t('primary_badge') : t('folder_badge')}</span>`
                         }
                         ${
                           isTarget
@@ -416,7 +479,7 @@ function renderLibraryPage(state: any): string {
                       <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
                         <button class="btnPathAddRom plate-button" data-dir="${esc(dir)}" style="height: 24px; padding: 0 8px; font-size: 10.5px; font-weight: 700; border-radius: 9999px; background: rgba(255, 255, 255, 0.06); color: var(--ink-primary); display: inline-flex; align-items: center; gap: 3px;" title="${t('add_roms')}">
                           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                          ROM
+                          ${t('add_rom_short')}
                         </button>
                         <button class="btnPathOpenFolder plate-button" data-dir="${esc(dir)}" style="height: 24px; width: 24px; border-radius: 50%; background: rgba(255, 255, 255, 0.06); color: var(--ink-secondary); display: inline-flex; align-items: center; justify-content: center;" title="${t('open_folder')}">
                           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
@@ -447,7 +510,7 @@ function renderLibraryPage(state: any): string {
           <div class="settings-sublabel">${t('sgdb_key_sub')}</div>
         </div>
         <div style="display: flex; gap: 6px;">
-          <input type="password" id="inputSgdbKey" class="plate" placeholder="API Key..." value="${state.settings.steamGridDbKey || (typeof localStorage !== 'undefined' ? localStorage.getItem('emufii_sgdb_key') : '') || ''}" style="padding: 5px 10px; font-size: 11px; width: 170px; border-radius: 8px; color: var(--ink-primary);">
+          <input type="password" id="inputSgdbKey" class="plate" placeholder="${t('sgdb_placeholder')}" value="${esc(state.settings.steamGridDbKey || (typeof localStorage !== 'undefined' ? localStorage.getItem('emufii_sgdb_key') : '') || '')}" style="padding: 5px 10px; font-size: 11px; width: 170px; border-radius: 8px; color: var(--ink-primary);">
           <button class="btn-secondary plate-button" id="btnSaveSgdbKey" style="height: 28px; padding: 0 12px; font-size: 11px; border-radius: 9999px;">${t('save')}</button>
         </div>
       </div>
@@ -466,7 +529,7 @@ function renderLibraryPage(state: any): string {
               .map(
                 (l) => `
             <button class="segmented-item ${currentLayout === l ? 'active' : ''}" data-layout-val="${l}">
-              ${l.charAt(0).toUpperCase() + l.slice(1)}
+              ${l === 'grid' ? t('layout_grid') : l === 'carousel' ? t('layout_shelf') : t('layout_list')}
             </button>
           `
               )
@@ -486,9 +549,9 @@ function renderLibraryPage(state: any): string {
           ${(() => {
             const currentSort = state.settings.librarySort || 'console';
             return [
-              { id: 'console', name: 'Console' },
-              { id: 'az', name: 'A - Z' },
-              { id: 'date', name: 'Date' },
+              { id: 'console', name: t('sort_console') },
+              { id: 'az', name: t('sort_az') },
+              { id: 'date', name: t('sort_short_date') },
             ]
               .map(
                 (s) => `
@@ -595,7 +658,7 @@ function renderAppearancePage(state: any, accents: any[]): string {
               .map(
                 (tVal) => `
             <button class="segmented-item ${currentTheme === tVal ? 'active' : ''}" data-theme-val="${tVal}">
-              ${tVal === 'system' ? 'System' : tVal === 'light' ? 'Light' : tVal === 'dark' ? 'Dark' : 'OLED'}
+              ${t(`theme_${tVal}`)}
             </button>
           `
               )
@@ -645,21 +708,59 @@ function renderAppearancePage(state: any, accents: any[]): string {
   `;
 }
 
-// 6. About page
+// 6. About page: identity, credits (AGPL attribution), licences and updates.
 function renderAboutPage(state: any): string {
   const autoDownload = state.settings?.autoDownloadUpdates !== false;
+  const linkBtn = (id: string, label: string, primary = false) =>
+    `<button class="${primary ? 'btn-primary' : 'btn-secondary'} plate-button settings-fixed-btn about-link" data-link="${id}">${esc(label)}</button>`;
+  const licenseBtn = (id: string) =>
+    `<button class="btn-secondary plate-button about-license-btn" data-license="${id}">${esc(t(LICENSE_TEXTS[id].label))}</button>`;
   return `
     <div class="settings-section-header">${t('about')}</div>
-    <div class="settings-clean-group" style="padding: 24px; display: flex; flex-direction: column; gap: 12px;">
-      <div style="display: flex; align-items: center; gap: 12px;">
-        <strong style="color: var(--ink-primary); font-size: 18px; font-weight: 900;">${t('about_card_title')}</strong>
-        <span style="font-size: 11px; font-weight: 800; background: var(--plate-bg); padding: 3px 10px; border-radius: 9999px; border: 1px solid var(--plate-border); color: var(--accent-bright);">v2.0.4 • Build 55</span>
+    <div class="settings-clean-group about-card">
+      <div class="about-card-head">
+        <img src="./assets/logo.png" alt="" class="about-logo" draggable="false">
+        <div>
+          <strong class="about-name">${t('about_card_title')}</strong>
+          <span class="about-version">${esc(t('version_label', { version: APP_VERSION }))}</span>
+        </div>
       </div>
-      <div style="color: var(--ink-secondary); font-size: 13.5px; line-height: 1.5;">
-        ${t('about_card_body')}
+      <div class="about-body">${t('about_card_body')}</div>
+    </div>
+
+    <div class="settings-section-header">${t('about_credits_title')}</div>
+    <div class="settings-clean-group">
+      <div class="settings-clean-row">
+        <div>
+          <div class="settings-label">${t('about_credits_body')}</div>
+          <div class="settings-sublabel">github.com/jojodogm-ctrl/emufii · github.com/Noobiez16</div>
+        </div>
       </div>
-      <div style="color: var(--ink-tertiary); font-size: 12px; margin-top: 4px;">
-        ${t('about_license')}
+      <div class="settings-clean-row about-links">
+        ${linkBtn('emufii', t('about_link_emufii'))}
+        ${linkBtn('noobiez', t('about_link_noobiez'))}
+        ${linkBtn('capivarii', t('about_link_source'), true)}
+      </div>
+    </div>
+
+    <div class="settings-section-header">${t('about_license_title')}</div>
+    <div class="settings-clean-group">
+      <div class="settings-clean-row">
+        <div>
+          <div class="settings-label">GNU AGPL-3.0</div>
+          <div class="settings-sublabel">${t('about_license_body')}</div>
+          <div class="settings-sublabel">github.com/LuccasHenrique1/Capivarii</div>
+        </div>
+        ${linkBtn('agpl', t('about_license_read'))}
+      </div>
+      <div class="settings-clean-row">
+        <div>
+          <div class="settings-label">${t('about_third_party_title')}</div>
+          <div class="settings-sublabel">${t('about_third_party_body')}</div>
+        </div>
+      </div>
+      <div class="settings-clean-row about-links">
+        ${Object.keys(LICENSE_TEXTS).map(licenseBtn).join('')}
       </div>
     </div>
 
@@ -692,36 +793,14 @@ function renderAboutPage(state: any): string {
       </div>
     </div>
 
-    <div class="settings-section-header">${t('community_support')}</div>
+    <div class="settings-section-header">${t('links_section')}</div>
     <div class="settings-clean-group">
-      <div class="settings-clean-row">
-        <div>
-          <div class="settings-label">${t('discord_title')}</div>
-          <div class="settings-sublabel">${t('discord_sub')}</div>
-        </div>
-        <button class="btn-primary plate-button settings-fixed-btn" id="btnOpenDiscord">
-          Discord
-        </button>
-      </div>
-
-      <div class="settings-clean-row">
-        <div>
-          <div class="settings-label">${t('kofi_title')}</div>
-          <div class="settings-sublabel">${t('kofi_sub')}</div>
-        </div>
-        <button class="btn-secondary plate-button settings-fixed-btn" id="btnOpenKofi">
-          Ko-fi
-        </button>
-      </div>
-
       <div class="settings-clean-row">
         <div>
           <div class="settings-label">${t('github_title')}</div>
           <div class="settings-sublabel">${t('github_sub')}</div>
         </div>
-        <button class="btn-secondary plate-button settings-fixed-btn" id="btnOpenGithub">
-          GitHub
-        </button>
+        ${linkBtn('capivarii', t('github_btn'))}
       </div>
     </div>
   `;
@@ -773,6 +852,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
         const val = target.dataset.langVal as any;
         await emuApi.config.updateSettings({ language: val });
         store.set({ settings: { ...store.get().settings, language: val } });
+        applyStaticTranslations();
         // Let vibrant glider pill slide smoothly before re-rendering view with new language strings
         setTimeout(() => {
           renderSettingsScreen(container);
@@ -792,7 +872,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
     container.querySelector('#btnSaveCoordUrl')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget as HTMLButtonElement;
       const input = container.querySelector('#inputCoordinatorUrl') as HTMLInputElement;
-      const url = input?.value.trim() || 'https://coord.emufii.xyz';
+      const url = input?.value.trim() || '';
       await emuApi.config.updateSettings({ coordinatorUrl: url });
       store.set({ settings: { ...store.get().settings, coordinatorUrl: url } });
       sfx.play('confirm');
@@ -811,7 +891,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
       try {
         const health = await emuApi.coordinator.checkHealth();
         if (health && health.ok) {
-          badge.textContent = `${t('online')} • ${health.count || 0} rooms`;
+          badge.textContent = `${t('online')} • ${t('rooms_count', { count: health.count || 0 })}`;
           badge.style.background = 'rgba(16, 185, 129, 0.15)';
           badge.style.color = '#10b981';
         } else {
@@ -825,7 +905,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
         badge.style.color = '#ef4444';
       }
     };
-    checkHealth();
+    if (ONLINE_ENABLED) checkHealth();
   } else if (view === 'library') {
     // Select Target Directory
     container.querySelectorAll('.btnSelectTargetDir').forEach((el) => {
@@ -859,7 +939,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
           store.set({ roms: scanned });
           sfx.play('confirm');
           if (triggerBtn) {
-            triggerBtn.textContent = `✓ ${res.count || files.length} ROMs`;
+            triggerBtn.textContent = `✓ ${t('roms_imported', { count: res.count || files.length })}`;
           }
           setTimeout(() => {
             renderSettingsScreen(container);
@@ -941,7 +1021,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
       try {
         const scanned = await emuApi.library.scan();
         store.set({ roms: scanned });
-        btn.textContent = `✓ ${scanned.length} games`;
+        btn.textContent = `✓ ${gamesLabel(scanned.length)}`;
       } finally {
         setTimeout(() => {
           btn.textContent = origText;
@@ -966,7 +1046,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
       const origText = btn.textContent;
       const origColor = btn.style.color;
       const origBorder = btn.style.borderColor;
-      btn.textContent = 'Key Saved';
+      btn.textContent = t('key_saved');
       btn.style.color = '#10b981';
       btn.style.borderColor = 'rgba(16, 185, 129, 0.5)';
       setTimeout(() => {
@@ -1059,7 +1139,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
           .map(([consoleId, emu]) => {
             const isInstalled = emu.isInstalled;
             const pathLower = (emu.executablePath || '').toLowerCase();
-            const isManaged = pathLower.includes('emufii/emulators') || pathLower.includes('emufii\\emulators');
+            const isManaged = pathLower.includes('capivarii/emulators') || pathLower.includes('capivarii\\emulators');
             return `
               <div class="emulator-clean-row">
                 <div class="emulator-clean-info">
@@ -1069,11 +1149,11 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
                     <span class="badge" style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 9999px; background: ${
                       isInstalled ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)'
                     }; color: ${isInstalled ? '#10b981' : '#ef4444'};">
-                      ${isManaged ? 'AUTO-CONFIGURED' : isInstalled ? t('ready') : t('missing')}
+                      ${isManaged ? t('auto_configured') : isInstalled ? t('ready') : t('missing')}
                     </span>
                   </div>
                   <div class="emulator-clean-path">
-                    ${esc(emu.executablePath || 'Auto-Download Ready (Windows & Linux)')}
+                    ${esc(emu.executablePath || (AUTO_DOWNLOADABLE.has(consoleId) ? t('auto_download_ready') : t('not_installed_path')))}
                   </div>
                 </div>
                 <div class="emulator-clean-actions">
@@ -1097,7 +1177,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
         emuListEl.querySelectorAll('.btnSelectEmuPath').forEach((btn) => {
           btn.addEventListener('click', async (e) => {
             sfx.play('click');
-            const { name: targetName = 'Emulator', console: consoleId } = (e.currentTarget as HTMLElement).dataset;
+            const { name: targetName = t('emulators'), console: consoleId } = (e.currentTarget as HTMLElement).dataset;
             if (!consoleId) return;
             const selected = await emuApi.dialog.selectExecutable(targetName);
             if (selected) {
@@ -1231,19 +1311,19 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
             badge.style.color = '#f59e0b';
           }
           if (sublabel) {
-            sublabel.textContent = `Version ${res.latestVersion} is ready to install (current: v${res.currentVersion})`;
+            sublabel.textContent = t('update_ready_sub', { latest: res.latestVersion, current: res.currentVersion });
           }
           if (openModalAlways) {
             openUpdateModal(res);
           }
         } else {
           if (badge) {
-            badge.textContent = `${t('up_to_date_badge')} (v${res?.currentVersion || '2.0.4'})`;
+            badge.textContent = `${t('up_to_date_badge')} (v${res?.currentVersion || APP_VERSION})`;
             badge.style.background = 'rgba(16, 185, 129, 0.15)';
             badge.style.color = '#10b981';
           }
           if (sublabel) {
-            sublabel.textContent = `You are running the latest version (v${res?.currentVersion || '2.0.4'}).`;
+            sublabel.textContent = t('update_latest_sub', { current: res?.currentVersion || APP_VERSION });
           }
           if (openModalAlways && res) {
             openUpdateModal(res);
@@ -1268,33 +1348,19 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
       runUpdateCheck(true);
     });
 
-    container.querySelector('#btnOpenDiscord')?.addEventListener('click', () => {
-      sfx.play('click');
-      const url = 'https://discord.gg/emufii';
-      if (emuApi?.openExternal) {
-        emuApi.openExternal(url);
-      } else {
-        window.open(url, '_blank');
-      }
-    });
-    container.querySelector('#btnOpenKofi')?.addEventListener('click', () => {
-      sfx.play('click');
-      const url = 'https://ko-fi.com/emufii';
-      if (emuApi?.openExternal) {
-        emuApi.openExternal(url);
-      } else {
-        window.open(url, '_blank');
-      }
-    });
-    container.querySelector('#btnOpenGithub')?.addEventListener('click', () => {
-      sfx.play('click');
-      const url = 'https://github.com/jojodogm-ctrl/emufii';
-      if (emuApi?.openExternal) {
-        emuApi.openExternal(url);
-      } else {
-        window.open(url, '_blank');
-      }
-    });
+    container.querySelectorAll<HTMLElement>('[data-link]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        sfx.play('click');
+        const url = (LINKS as Record<string, string>)[btn.dataset.link || ''];
+        if (url) openLink(url);
+      })
+    );
+    container.querySelectorAll<HTMLElement>('[data-license]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        sfx.play('click');
+        showLicenseText(btn.dataset.license || '');
+      })
+    );
   } else if (view === 'crashlogs') {
     const loadCrashLogs = async () => {
       const statusArea = container.querySelector('#crashLogsStatusArea') as HTMLElement | null;
@@ -1304,7 +1370,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
         const logs = await emuApi.crashLogs.list();
         if (Array.isArray(logs) && logs.length > 0) {
           statusArea.innerHTML = `
-            <strong style="font-size: 15px; color: var(--ink-primary);">${logs.length} ${logs.length === 1 ? 'crash log' : 'crash logs'} recorded</strong>
+            <strong style="font-size: 15px; color: var(--ink-primary);">${tCount('crash_logs_count', logs.length)}</strong>
             <p style="font-size: 12px; color: var(--ink-secondary); margin-top: 4px;">${t('crash_logs_desc')}</p>
           `;
           listArea.style.display = 'flex';
@@ -1314,7 +1380,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
               <div class="plate" style="padding: 12px 14px; border-radius: 14px; background: var(--plate-bg-low);">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                   <strong style="font-size: 12px; font-family: monospace; color: var(--ink-primary);">${esc(log.name)}</strong>
-                  <button class="btn-secondary plate-button btnCopyCrashLog" data-idx="${idx}" style="height: 24px; padding: 0 10px; font-size: 10px; border-radius: 9999px;">Copy</button>
+                  <button class="btn-secondary plate-button btnCopyCrashLog" data-idx="${idx}" style="height: 24px; padding: 0 10px; font-size: 10px; border-radius: 9999px;">${t('copy')}</button>
                 </div>
                 <pre style="margin: 0; font-size: 11px; color: var(--ink-secondary); white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow-y: auto;">${esc(log.content)}</pre>
               </div>
@@ -1346,12 +1412,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
 
     container.querySelector('#btnReportIssue')?.addEventListener('click', () => {
       sfx.play('click');
-      const url = 'https://github.com/jojodogm-ctrl/emufii/issues';
-      if (emuApi?.openExternal) {
-        emuApi.openExternal(url);
-      } else {
-        window.open(url, '_blank');
-      }
+      openLink(LINKS.capivariiIssues);
     });
     container.querySelector('#btnOpenCrashFolder')?.addEventListener('click', () => {
       sfx.play('click');
@@ -1363,7 +1424,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
       const origText = btn.textContent;
       await emuApi?.crashLogs?.clear?.();
       await loadCrashLogs();
-      btn.textContent = '✓ Cleared';
+      btn.textContent = '✓ ' + t('cleared');
       btn.disabled = true;
       setTimeout(() => {
         btn.textContent = origText;
