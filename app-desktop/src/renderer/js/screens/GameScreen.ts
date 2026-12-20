@@ -6,6 +6,8 @@ import { openFloatingPanel } from '../components/FloatingPanel.js';
 import { launchOnline, startHostSession, playLocal } from '../components/FactSheet.js';
 import { t, getActiveLanguage } from '../i18n.js';
 import { EMUFII_ONLINE_ENABLED } from '../../../shared/online.js';
+import { onlineSupportFor } from '../../../shared/onlineTypes.js';
+import { openHostDialog, mountGameRooms } from '../online/OnlineUi.js';
 import {
   paletteFor,
   romTitle,
@@ -30,8 +32,8 @@ function formatDate(ms: number): string {
 
 const PLAY_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>';
 
-// Etapa 1: one big "Jogar" that opens the game locally. The session controls below stay for etapa 2.
-function renderLocalPlayBar(): string {
+// One big "Jogar" that opens the game locally, plus "Hospedar" for Capivarii online (Tailscale).
+function renderLocalPlayBar(canHost: boolean): string {
   return `
     <section class="game-play-bar plate">
       <div class="game-play-main">
@@ -42,10 +44,14 @@ function renderLocalPlayBar(): string {
         <div class="game-play-hint" id="gamePlayHint">${t('game_play_hint')}</div>
       </div>
       <div class="game-play-options">
-        <div class="online-soon-note" title="${esc(t('online_soon_tooltip'))}">
-          <span class="lamp"></span>
-          <span>${t('online_soon')}</span>
-        </div>
+        ${
+          canHost
+            ? `<button class="btn-secondary plate-button game-host-btn" id="btnGameHost">
+                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                 ${t('ol_host')}
+               </button>`
+            : `<span class="ol-muted">${t('ol_host_unsupported')}</span>`
+        }
       </div>
     </section>`;
 }
@@ -99,15 +105,21 @@ export function renderGameScreen(container: HTMLElement) {
   const note = compat?.note || rom.compatNote || '';
   const [c1, c2] = paletteFor(rom.displayName);
 
+  const support = onlineSupportFor(rom.console);
   const onlineCard = EMUFII_ONLINE_ENABLED
     ? `<div class="game-compat ${esc(rating)}">
          <strong>${compatLabel}</strong>
          <p>${esc(note || (rating === 'broken' ? t('compat_broken_note') : rating === 'partial' ? t('compat_partial_note') : t('compat_perfect_note')))}</p>
        </div>`
-    : `<div class="game-compat online-soon">
-         <strong>${t('online_soon_title')}</strong>
-         <p>${t('online_soon_hint')}</p>
-       </div>`;
+    : support
+    ? `<div class="ol-game-support">
+         <p>${esc(support.emulator)} · ${t('ol_mode_rede')}${support.sala ? ` · ${t('ol_mode_sala')}` : ''}
+           ${support.experimental ? `<span class="ol-badge warn">${t('ol_experimental')}</span>` : ''}</p>
+         ${support.sala ? '' : `<p class="ol-muted">${esc(t('ol_mode_sala_no', { emulator: support.emulator }))}</p>`}
+         <h3 class="ol-sub">${t('ol_game_online_rooms')}</h3>
+         <div id="gameOnlineRooms"></div>
+       </div>`
+    : `<p class="ol-muted">${t('ol_host_unsupported')}</p>`;
 
   container.innerHTML = `
     <div class="page game-page">
@@ -134,7 +146,7 @@ export function renderGameScreen(container: HTMLElement) {
       </section>
 
       <div class="game-content">
-        ${EMUFII_ONLINE_ENABLED ? renderSessionPlayBar(hasModes) : renderLocalPlayBar()}
+        ${EMUFII_ONLINE_ENABLED ? renderSessionPlayBar(hasModes) : renderLocalPlayBar(!!support)}
 
         <div class="game-columns">
           <section class="page-card">
@@ -220,6 +232,14 @@ export function renderGameScreen(container: HTMLElement) {
     else if (mode === 'online') launchOnline(rom);
     else startHostSession(rom, isPrivate);
   });
+  q('#btnGameHost')?.addEventListener('click', () => {
+    sfx.play('click');
+    openHostDialog(rom as any);
+  });
+  const roomsHost = q('#gameOnlineRooms');
+  const stopRooms = roomsHost
+    ? mountGameRooms(roomsHost, { title: romTitle(rom), console: rom.console, titleId: rom.titleId || rom.productCode || null })
+    : () => {};
   q('#btnGameBack')?.addEventListener('click', () => {
     sfx.play('click');
     if (!store.goBack()) store.navigate('library');
@@ -248,5 +268,6 @@ export function renderGameScreen(container: HTMLElement) {
   return () => {
     window.removeEventListener('keydown', onKey);
     unsubscribe();
+    stopRooms();
   };
 }
