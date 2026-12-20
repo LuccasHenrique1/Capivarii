@@ -2,7 +2,9 @@ import { store, AppState } from '../state.js';
 import { sfx } from '../sfx.js';
 import { esc } from '../html.js';
 import { resolveTheme } from '../theme.js';
-import { openFactSheet } from '../components/FactSheet.js';
+import { openFactSheet, playLocal } from '../components/FactSheet.js';
+import { t, gamesLabel } from '../i18n.js';
+import { ONLINE_ENABLED } from '../../../shared/online.js';
 import { openContextMenu, openContextMenuAt, MenuEntry } from '../contextMenu.js';
 import { promptText } from '../dialogs.js';
 import { toast } from '../toast.js';
@@ -19,6 +21,7 @@ const CONSOLE_ORDER = ['3DS', 'PSP', 'DS', 'Switch', 'GameCube', 'Wii', 'PS2'];
 const CONSOLE_ART = new Set(['ps2', 'ds', 'three_ds', 'wii', 'psp', 'switch', 'gamecube']);
 
 const ICONS = {
+  play: '<path d="M7 4.5v15l12-7.5z"/>',
   open: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   host: '<rect x="2" y="3" width="9.5" height="7.5" rx="2"/><rect x="12.5" y="13.5" width="9.5" height="7.5" rx="2"/>',
   join: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>',
@@ -165,13 +168,15 @@ export function consoleGroups(state: AppState): ConsoleGroup[] {
 }
 
 function renderCompatBadge(rating?: string | null): string {
+  // Online compatibility only means something once online play exists (etapa 2).
+  if (!ONLINE_ENABLED) return '';
   const r = rating || 'perfect';
   const variants: Record<string, { cls: string; title: string; path: string }> = {
-    perfect: { cls: 'badge-perfect', title: 'Playable online', path: '<polyline points="20 6 9 17 4 12"/>' },
-    partial: { cls: 'badge-partial', title: 'Partially working', path: '<line x1="12" y1="7" x2="12" y2="13"/><circle cx="12" cy="17" r="0.8"/>' },
-    broken: { cls: 'badge-broken', title: 'Not working online', path: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>' },
+    perfect: { cls: 'badge-perfect', title: t('badge_playable'), path: '<polyline points="20 6 9 17 4 12"/>' },
+    partial: { cls: 'badge-partial', title: t('badge_partial'), path: '<line x1="12" y1="7" x2="12" y2="13"/><circle cx="12" cy="17" r="0.8"/>' },
+    broken: { cls: 'badge-broken', title: t('badge_broken'), path: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>' },
   };
-  const v = variants[r] || { cls: 'badge-untested', title: 'Untested', path: '<path d="M5 12h14"/>' };
+  const v = variants[r] || { cls: 'badge-untested', title: t('badge_untested'), path: '<path d="M5 12h14"/>' };
   return `
     <span class="rom-compat-badge ${v.cls}" title="${v.title}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${v.path}</svg>
@@ -194,14 +199,14 @@ function caseOf(r: RomItem): number | null {
 }
 
 function countLabel(n: number): string {
-  return `${n} ${n === 1 ? 'game' : 'games'}`;
+  return gamesLabel(n);
 }
 
 function renderHero(rom: RomItem | null): string {
   if (!rom) return '';
   const [c1, c2] = paletteFor(rom.displayName);
   const rating = rom.compatRating || 'perfect';
-  const compat = rating === 'broken' ? 'Not working online' : rating === 'partial' ? 'Partially working online' : 'Works online';
+  const compat = rating === 'broken' ? t('not_working_online') : rating === 'partial' ? t('partially_online') : t('works_online');
   return `
     <div class="hero-backdrop" style="--hero-a: ${c1}; --hero-b: ${c2};">
       ${rom.artworkUrl ? `<img src="${esc(rom.artworkUrl)}" data-fallback="${esc(rom.fallbackArtworkUrl || '')}" alt="" draggable="false">` : ''}
@@ -211,7 +216,7 @@ function renderHero(rom: RomItem | null): string {
       <div class="hero-eyebrow">${esc(getConsoleFriendlyName(consoleOf(rom)))}</div>
       <h2 class="hero-title">${esc(romTitle(rom))}</h2>
       <div class="hero-meta">
-        <span class="hero-compat ${esc(rating)}">${compat}</span>
+        ${ONLINE_ENABLED ? `<span class="hero-compat ${esc(rating)}">${compat}</span>` : ''}
         ${rom.titleId ? `<span>${esc(rom.titleId)}</span>` : ''}
         ${rom.fileSizeBytes ? `<span>${(rom.fileSizeBytes / 1024 / 1024 / 1024).toFixed(rom.fileSizeBytes > 1024 ** 3 ? 1 : 2)} GB</span>` : ''}
       </div>
@@ -219,9 +224,9 @@ function renderHero(rom: RomItem | null): string {
     <div class="hero-actions">
       <button class="btn-primary plate-button" id="btnHeroPlay" data-rom-id="${esc(rom.id)}">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>
-        Play
+        ${t('play')}
       </button>
-      <button class="hero-more plate-button" id="btnHeroMore" title="More actions" aria-label="More actions">
+      <button class="hero-more plate-button" id="btnHeroMore" title="${esc(t('more_actions'))}" aria-label="${esc(t('more_actions'))}">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
       </button>
     </div>`;
@@ -313,23 +318,23 @@ function renderEmptyLibrary(): string {
   return `
     <div class="library-empty">
       <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>
-      <h2>Your library is empty</h2>
-      <p>Add game files (.iso, .rvz, .3ds, .nds, .nsp, .cso…) or a whole folder. You can also drag and drop them anywhere in this window.</p>
+      <h2>${t('empty_title')}</h2>
+      <p>${t('empty_body')}</p>
       <div class="library-empty-actions">
-        <button class="btn-primary plate-button" id="btnAddRomFile">Add game files</button>
-        <button class="btn-secondary plate-button" id="btnAddRomDir">Add a folder</button>
+        <button class="btn-primary plate-button" id="btnAddRomFile">${t('empty_add_files')}</button>
+        <button class="btn-secondary plate-button" id="btnAddRomDir">${t('empty_add_folder')}</button>
       </div>
     </div>`;
 }
 
 function renderNoResults(state: AppState): string {
-  const where = state.consoleFilter === 'ALL' ? '' : ` in ${esc(getConsoleFriendlyName(state.consoleFilter))}`;
+  const where = state.consoleFilter === 'ALL' ? '' : esc(t('in_console', { console: getConsoleFriendlyName(state.consoleFilter) }));
   return `
     <div class="library-empty compact">
-      <h3>${state.searchQuery.trim() ? `No match for “${esc(state.searchQuery.trim())}”${where}` : `No games${where}`}</h3>
+      <h3>${state.searchQuery.trim() ? `${esc(t('no_match', { query: state.searchQuery.trim() }))}${where}` : `${esc(t('no_games'))}${where}`}</h3>
       <div class="library-empty-actions">
-        ${state.searchQuery.trim() ? '<button class="btn-secondary plate-button" id="btnClearSearch">Clear search</button>' : ''}
-        ${state.consoleFilter !== 'ALL' ? '<button class="btn-secondary plate-button" id="btnBackToConsoles">Show all games</button>' : ''}
+        ${state.searchQuery.trim() ? `<button class="btn-secondary plate-button" id="btnClearSearch">${t('clear_search')}</button>` : ''}
+        ${state.consoleFilter !== 'ALL' ? `<button class="btn-secondary plate-button" id="btnBackToConsoles">${t('show_all_games')}</button>` : ''}
       </div>
     </div>`;
 }
@@ -350,22 +355,22 @@ function renderToolbar(state: AppState): string {
     <div class="library-toolbar">
       <label class="search-slab">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="search" id="librarySearch" placeholder="Search games" value="${esc(state.searchQuery)}" autocomplete="off" spellcheck="false">
+        <input type="search" id="librarySearch" placeholder="${esc(t('search_games'))}" value="${esc(state.searchQuery)}" autocomplete="off" spellcheck="false">
         <kbd class="search-kbd">Ctrl F</kbd>
       </label>
       <div class="library-toolbar-right">
-        <label class="sort-select" title="Sort games">
-          <span>Sort</span>
+        <label class="sort-select" title="${esc(t('sort_games'))}">
+          <span>${t('sort')}</span>
           <select id="librarySort">
-            <option value="console" ${sort === 'console' ? 'selected' : ''}>Console</option>
-            <option value="az" ${sort === 'az' ? 'selected' : ''}>A – Z</option>
-            <option value="date" ${sort === 'date' ? 'selected' : ''}>Recently added</option>
+            <option value="console" ${sort === 'console' ? 'selected' : ''}>${t('sort_console')}</option>
+            <option value="az" ${sort === 'az' ? 'selected' : ''}>${t('sort_az')}</option>
+            <option value="date" ${sort === 'date' ? 'selected' : ''}>${t('sort_date')}</option>
           </select>
         </label>
-        <div class="view-controls" role="group" aria-label="Layout">
-          ${layoutBtn('grid', 'Grid', '1', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>')}
-          ${layoutBtn('carousel', '3D shelf', '2', '<rect x="7" y="3" width="10" height="18" rx="2"/><rect x="2" y="6" width="3" height="12" rx="1" opacity="0.4"/><rect x="19" y="6" width="3" height="12" rx="1" opacity="0.4"/>')}
-          ${layoutBtn('list', 'List', '3', '<rect x="3" y="4" width="18" height="4" rx="1.5"/><rect x="3" y="10" width="18" height="4" rx="1.5"/><rect x="3" y="16" width="18" height="4" rx="1.5"/>')}
+        <div class="view-controls" role="group" aria-label="${esc(t('layout_aria'))}">
+          ${layoutBtn('grid', t('layout_grid'), '1', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>')}
+          ${layoutBtn('carousel', t('layout_shelf'), '2', '<rect x="7" y="3" width="10" height="18" rx="2"/><rect x="2" y="6" width="3" height="12" rx="1" opacity="0.4"/><rect x="19" y="6" width="3" height="12" rx="1" opacity="0.4"/>')}
+          ${layoutBtn('list', t('layout_list'), '3', '<rect x="3" y="4" width="18" height="4" rx="1.5"/><rect x="3" y="10" width="18" height="4" rx="1.5"/><rect x="3" y="16" width="18" height="4" rx="1.5"/>')}
         </div>
       </div>
     </div>`;
@@ -381,7 +386,7 @@ export async function addRomFiles() {
   const scanned = await emuApi.library.scan();
   const config = await emuApi.config.get();
   store.set({ roms: scanned, settings: { ...store.get().settings, romDirectories: config.settings.romDirectories } });
-  if (res?.count) toast(`Imported ${res.count} ${res.count === 1 ? 'game' : 'games'}`, 'success', 2500);
+  if (res?.count) toast(t('imported_games', { games: gamesLabel(res.count) }), 'success', 2500);
 }
 
 export async function addRomFolder() {
@@ -398,10 +403,12 @@ export function romMenu(rom: RomItem): MenuEntry[] {
   const emuApi = (window as any).emufii;
   const hasCustomTitle = !!store.get().settings.customTitles?.[rom.id];
   return [
-    { label: 'Open', icon: ICONS.open, hint: 'Enter', action: () => openFactSheet(rom) },
+    // Etapa 1: "Jogar" opens the game locally; Enter on the shelf opens the game page.
+    { label: t('menu_play'), icon: ICONS.play, action: () => playLocal(rom) },
+    { label: t('menu_open'), icon: ICONS.open, hint: 'Enter', action: () => openFactSheet(rom) },
     'separator',
     {
-      label: 'Rename…',
+      label: t('menu_rename'),
       icon: ICONS.rename,
       hint: 'F2',
       action: () => renameRom(rom),
@@ -409,7 +416,7 @@ export function romMenu(rom: RomItem): MenuEntry[] {
     ...(hasCustomTitle
       ? [
           {
-            label: 'Restore original title',
+            label: t('menu_restore_title'),
             icon: ICONS.rename,
             action: async () => {
               await emuApi.config.renameRom(rom.id, '');
@@ -419,11 +426,15 @@ export function romMenu(rom: RomItem): MenuEntry[] {
           } as MenuEntry,
         ]
       : []),
-    { label: 'Copy title', icon: ICONS.copy, action: () => navigator.clipboard.writeText(romTitle(rom)) },
-    { label: 'Show in folder', icon: ICONS.folder, action: () => emuApi.library.openPath(parentDir(rom.filePath)) },
+    {
+      label: t('menu_copy_title'),
+      icon: ICONS.copy,
+      action: () => navigator.clipboard.writeText(romTitle(rom)).then(() => toast(t('title_copied'), 'success', 1500)),
+    },
+    { label: t('menu_show_folder'), icon: ICONS.folder, action: () => emuApi.library.openPath(parentDir(rom.filePath)) },
     'separator',
     {
-      label: 'Hide from library',
+      label: t('menu_hide'),
       icon: ICONS.hide,
       hint: 'Del',
       danger: true,
@@ -435,8 +446,8 @@ export function romMenu(rom: RomItem): MenuEntry[] {
 export async function renameRom(rom: RomItem) {
   const emuApi = (window as any).emufii;
   const value = await promptText({
-    title: 'Rename game',
-    description: `Original title: ${rom.displayName}. Leave empty to restore it.`,
+    title: t('rename_title'),
+    description: t('rename_desc', { title: rom.displayName }),
     value: romTitle(rom),
     placeholder: rom.displayName,
     maxLength: 120,
@@ -452,7 +463,7 @@ export async function hideRom(rom: RomItem) {
   await emuApi.config.toggleHideRom(rom.id);
   const config = await emuApi.config.get();
   store.set({ settings: { ...store.get().settings, hiddenRoms: config.settings.hiddenRoms } });
-  toast(`“${romTitle(rom)}” is hidden. Restore it from Settings › Library.`, 'info');
+  toast(t('game_hidden', { title: romTitle(rom) }), 'info');
 }
 
 // The neon cursor glides between games, following the mouse or the keyboard focus (CursorRing.kt).
@@ -605,7 +616,7 @@ export function renderLibraryScreen(container: HTMLElement) {
 
   const titleEl = container.querySelector<HTMLElement>('#libraryTitle');
   const countEl = container.querySelector<HTMLElement>('#libraryCount');
-  if (titleEl) titleEl.textContent = state.consoleFilter === 'ALL' ? 'Library' : getConsoleFriendlyName(state.consoleFilter);
+  if (titleEl) titleEl.textContent = state.consoleFilter === 'ALL' ? t('library') : getConsoleFriendlyName(state.consoleFilter);
   if (countEl) countEl.textContent = countLabel(roms.length);
 
   const hadFocusInViewport = viewport.contains(document.activeElement);
@@ -658,7 +669,12 @@ export function renderLibraryScreen(container: HTMLElement) {
     if (!rom) return;
     const target = e.target as HTMLElement;
     if (target.closest('.hero-art') && heroCase?.consumedClick) return;
-    if (target.closest('#btnHeroPlay') || target.closest('.hero-art')) {
+    if (target.closest('#btnHeroPlay')) {
+      // The hero's "Jogar" opens the game right away; the case/cover opens the game page.
+      sfx.play('click');
+      if (ONLINE_ENABLED) openFactSheet(rom);
+      else playLocal(rom);
+    } else if (target.closest('.hero-art')) {
       sfx.play('click');
       openFactSheet(rom);
     } else if (target.closest('#btnHeroMore')) {

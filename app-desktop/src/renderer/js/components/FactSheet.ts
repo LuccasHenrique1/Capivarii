@@ -5,10 +5,48 @@ import { ensureEmulator } from './EmulatorDownloadModal.js';
 import { generateSessionCode } from '../../../main/network/sessionCodes.js';
 import { toast, errorMessage } from '../toast.js';
 import type { RomItem } from '../../../main/library/scanner.js';
+import { t } from '../i18n.js';
 
 export function openFactSheet(rom: RomItem) {
   store.set({ selectedRom: rom });
   if (store.get().currentScreen !== 'game') store.navigate('game');
+}
+
+let localLaunchBusy = false;
+
+/** Opens the game in its emulator on this PC: no session, no network. */
+export async function playLocal(rom: RomItem) {
+  if (localLaunchBusy) return;
+  localLaunchBusy = true;
+  const emuApi = (window as any).emufii;
+  const title = store.get().settings.customTitles?.[rom.id] || rom.displayName;
+  try {
+    const isReady = await ensureEmulator(rom.console);
+    if (!isReady) return;
+    toast(t('game_launching', { title }), 'info', 2200);
+    const res = await emuApi.emulators.launchGame(rom.console, {
+      romPath: rom.filePath,
+      isHost: true,
+      code: 'LOCAL',
+      localOnly: true,
+      romTitle: title,
+      titleId: rom.titleId || rom.productCode || null,
+      discId: rom.discId || rom.titleId,
+      ps2ElfCrc: rom.ps2ElfCrc,
+    });
+    if (res?.success) {
+      sfx.play('confirm');
+      const emulator = String(res.message || '').match(/^Launched (.+?) in Fullscreen/)?.[1] || rom.console;
+      toast(t('game_launched', { title, emulator }), 'success', 3000);
+    } else {
+      toast(t('game_launch_failed', { reason: res?.message || t('emulator_not_found') }), 'error');
+    }
+  } catch (err: any) {
+    console.error('Local launch failed:', err);
+    toast(t('game_launch_failed', { reason: errorMessage(err, t('unknown_error')) }), 'error');
+  } finally {
+    localLaunchBusy = false;
+  }
 }
 
 export async function launchOnline(rom: RomItem) {
