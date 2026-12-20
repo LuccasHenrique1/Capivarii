@@ -16,6 +16,8 @@ installNetGuard();
 // This is what lets Capivarii run next to an installed Emufii without sharing settings, keys or the lock.
 app.setName('Capivarii');
 app.setPath('userData', path.join(app.getPath('appData'), 'Capivarii'));
+// Dev builds only: a separate profile for testing next to an installed Capivarii (compiled out of releases).
+if (__CAPIVARII_DEV__ && process.env.CAPIVARII_USER_DATA) app.setPath('userData', process.env.CAPIVARII_USER_DATA);
 if (process.platform === 'win32') app.setAppUserModelId('io.github.luccashenrique1.capivarii');
 
 let mainWindow: BrowserWindow | null = null;
