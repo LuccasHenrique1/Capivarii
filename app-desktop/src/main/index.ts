@@ -1,9 +1,18 @@
-import { app, BrowserWindow, Menu, shell, type WebContents } from 'electron';
+import { app, BrowserWindow, Menu, session, shell, type WebContents } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
+
 import { Storage } from './library/storage.js';
 import { setupIpc, teardownTunnel } from './ipc.js';
+import { isBlockedHost } from '../shared/online.js';
+
+// Capivarii's own identity and data folder (%APPDATA%\Capivarii on Windows), set before anything reads
+// userData: the Storage below reads config.json as soon as it is constructed, and the single-instance lock is keyed on it.
+// This is what lets Capivarii run next to an installed Emufii without sharing settings, keys or the lock.
+app.setName('Capivarii');
+app.setPath('userData', path.join(app.getPath('appData'), 'Capivarii'));
+if (process.platform === 'win32') app.setAppUserModelId('io.github.luccashenrique1.capivarii');
 
 let mainWindow: BrowserWindow | null = null;
 let installerWindow: BrowserWindow | null = null;
@@ -18,8 +27,8 @@ function writeCrashReport(kind: string, err: unknown) {
     const file = path.join(dir, `crash_${stamp}.txt`);
     const stack = err instanceof Error ? err.stack || err.message : String(err);
     const body = [
-      `Emufii Desktop Crash Report`,
-      `Version: ${app.getVersion() || '2.0.4'} (Build 55)`,
+      `Capivarii Crash Report`,
+      `Version: ${app.getVersion() || '0.1.0'}`,
       `Timestamp: ${now.toISOString()}`,
       `Platform: ${process.platform} ${process.arch} (${os.release()})`,
       `Type: ${kind}`,
@@ -179,6 +188,16 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
+  // Second line of defence for etapa 1: cancel any request from a window to the old Emufii backend.
+  // (Main-process code paths are switched off in ipc.ts through ONLINE_ENABLED.)
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, callback) => {
+    let blocked = false;
+    try {
+      blocked = isBlockedHost(new URL(details.url).hostname);
+    } catch {}
+    if (blocked) console.warn('[capivarii] blocked request to', details.url);
+    callback({ cancel: blocked });
+  });
   // The default menu's accelerators (Ctrl+R, Ctrl+W...) would reload or close the frameless window.
   if (app.isPackaged) Menu.setApplicationMenu(null);
   const isInstallerMode = process.argv.includes('--installer') || process.argv.includes('--setup');

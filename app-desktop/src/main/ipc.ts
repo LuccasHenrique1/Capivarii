@@ -8,6 +8,8 @@ import { CoordinatorClient } from './network/coordinator.js';
 import { WireGuardManager } from './network/wireguard.js';
 import { EmulatorManager } from './emulators/manager.js';
 import { EmulatorDownloader } from './emulators/downloader.js';
+import { ONLINE_ENABLED, OnlineDisabledError } from '../shared/online.js';
+import { mainText } from './i18n.js';
 
 function parseSemver(v: string): number[] {
   const clean = (v || '').replace(/^v/i, '').split('-')[0];
@@ -26,13 +28,15 @@ function isNewerSemver(current: string, latest: string): boolean {
   return false;
 }
 
-const RELEASES_REPO = 'jojodogm-ctrl/emufii';
+const RELEASES_REPO = 'LuccasHenrique1/Capivarii';
 const RELEASES_PAGE = `https://github.com/${RELEASES_REPO}/releases`;
 const UPDATE_EXTENSIONS = ['.exe', '.appimage', '.deb', '.dmg'];
 
 const wireguard = new WireGuardManager();
 
 export function teardownTunnel(): Promise<void> {
+  // Etapa 1: the Emufii WireGuard tunnel is never brought up, so there is nothing to tear down.
+  if (!ONLINE_ENABLED) return Promise.resolve();
   return wireguard.down();
 }
 
@@ -49,12 +53,20 @@ export function setupIpc(
     ipcMain.handle(channel, handler);
   }
 
+  // Online handlers (Emufii coordinator + WireGuard). With ONLINE_ENABLED = false they are still registered,
+  // so the renderer gets a clear OnlineDisabledError instead of "no handler", but they never touch the network.
+  function onlineHandle(channel: string, handler: (event: any, ...args: any[]) => any) {
+    safeHandle(channel, ONLINE_ENABLED ? handler : () => Promise.reject(new OnlineDisabledError()));
+  }
+  const lang = () => storage.getConfig().settings.language;
+
   const initialConfig = storage.getConfig();
   CoordinatorClient.identityKey = initialConfig.profile.ownerKey || null;
   const coordinator = new CoordinatorClient(initialConfig.settings.coordinatorUrl);
 
   const send = (channel: string, payload?: unknown) => {
-    if (!mainWindow.isDestroyed()) send(channel, payload);
+    // Upstream called send() here, recursing until the stack overflowed on the first event.
+    if (!mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
   };
 
   // --- Window controls ---
@@ -141,7 +153,7 @@ export function setupIpc(
     const win = BrowserWindow.fromWebContents(e.sender) || mainWindow;
     const res = await dialog.showOpenDialog(win, {
       properties: ['openDirectory'],
-      title: 'Select ROM Folder',
+      title: mainText(lang(), 'selectRomFolder'),
     });
     return res.canceled ? null : res.filePaths[0];
   });
@@ -152,7 +164,7 @@ export function setupIpc(
       properties: ['openFile'],
       filters: [
         {
-          name: 'Game ROMs',
+          name: mainText(lang(), 'gameRoms'),
           extensions: [
             'gba', 'agb', '3ds', 'cci', 'cxi', 'cia', '3dsx',
             'nds', 'dsi', 'ids', 'srl',
@@ -161,9 +173,9 @@ export function setupIpc(
             'gcm', 'rvz', 'wia', 'wbfs', 'zip', '7z'
           ],
         },
-        { name: 'All Files', extensions: ['*'] },
+        { name: mainText(lang(), 'allFiles'), extensions: ['*'] },
       ],
-      title: 'Select Game ROM File',
+      title: mainText(lang(), 'selectRomFile'),
     });
     return res.canceled ? null : res.filePaths[0];
   });
@@ -174,7 +186,7 @@ export function setupIpc(
       properties: ['openFile', 'multiSelections'],
       filters: [
         {
-          name: 'Game ROMs',
+          name: mainText(lang(), 'gameRoms'),
           extensions: [
             'gba', 'agb', '3ds', 'cci', 'cxi', 'cia', '3dsx',
             'nds', 'dsi', 'ids', 'srl',
@@ -183,9 +195,9 @@ export function setupIpc(
             'gcm', 'rvz', 'wia', 'wbfs', 'zip', '7z'
           ],
         },
-        { name: 'All Files', extensions: ['*'] },
+        { name: mainText(lang(), 'allFiles'), extensions: ['*'] },
       ],
-      title: 'Select Game ROM Files to Import',
+      title: mainText(lang(), 'selectRomFiles'),
     });
     return res.canceled ? [] : res.filePaths;
   });
@@ -194,7 +206,7 @@ export function setupIpc(
     const win = BrowserWindow.fromWebContents(e.sender) || mainWindow;
     const res = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
-      title: `Select ${emulatorName} Executable`,
+      title: mainText(lang(), 'selectExecutable', { name: emulatorName }),
     });
     return res.canceled ? null : res.filePaths[0];
   });
@@ -203,8 +215,8 @@ export function setupIpc(
     const win = BrowserWindow.fromWebContents(e.sender) || mainWindow;
     const res = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
-      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
-      title: 'Select Profile Picture',
+      filters: [{ name: mainText(lang(), 'images'), extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+      title: mainText(lang(), 'selectAvatar'),
     });
     if (res.canceled || !res.filePaths[0]) return null;
     const file = res.filePaths[0];
@@ -388,7 +400,9 @@ export function setupIpc(
     return true;
   });
 
+  // Compatibility and metadata lists came from the Emufii coordinator: off in etapa 1.
   safeHandle('library:fetchCompat', async () => {
+    if (!ONLINE_ENABLED) return null;
     try {
       const url = `${coordinator.getBaseUrl()}/compat`;
       const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
@@ -402,6 +416,7 @@ export function setupIpc(
   });
 
   safeHandle('library:fetchMeta', async () => {
+    if (!ONLINE_ENABLED) return null;
     try {
       const url = `${coordinator.getBaseUrl()}/meta`;
       const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
@@ -415,75 +430,75 @@ export function setupIpc(
   });
 
   // --- Coordinator Client ---
-  safeHandle('coordinator:checkHealth', () => coordinator.checkHealth());
-  safeHandle('coordinator:createSession', (_, params) => coordinator.createSession(params));
-  safeHandle('coordinator:patchSession', (_, code, ip, port, token) =>
+  onlineHandle('coordinator:checkHealth', () => coordinator.checkHealth());
+  onlineHandle('coordinator:createSession', (_, params) => coordinator.createSession(params));
+  onlineHandle('coordinator:patchSession', (_, code, ip, port, token) =>
     coordinator.patchSession(code, ip, port, token)
   );
-  safeHandle('coordinator:setHostReady', (_, code, ready, token) =>
+  onlineHandle('coordinator:setHostReady', (_, code, ready, token) =>
     coordinator.setHostReady(code, ready, token)
   );
-  safeHandle('coordinator:getSession', (_, code) => coordinator.getSession(code));
-  safeHandle('coordinator:listRelays', () => coordinator.listRelays());
-  safeHandle('coordinator:listSessions', () => coordinator.listSessions());
-  safeHandle('coordinator:heartbeat', (_, code, id, name, rttMs) =>
+  onlineHandle('coordinator:getSession', (_, code) => coordinator.getSession(code));
+  onlineHandle('coordinator:listRelays', () => coordinator.listRelays());
+  onlineHandle('coordinator:listSessions', () => coordinator.listSessions());
+  onlineHandle('coordinator:heartbeat', (_, code, id, name, rttMs) =>
     coordinator.heartbeat(code, id, name, rttMs)
   );
-  safeHandle('coordinator:leaveSession', (_, code, id, token) =>
+  onlineHandle('coordinator:leaveSession', (_, code, id, token) =>
     coordinator.leaveSession(code, id, token)
   );
-  safeHandle('coordinator:deleteSession', (_, code, token) => coordinator.deleteSession(code, token));
-  safeHandle('coordinator:announcePresence', (_, id, name, inSession) =>
+  onlineHandle('coordinator:deleteSession', (_, code, token) => coordinator.deleteSession(code, token));
+  onlineHandle('coordinator:announcePresence', (_, id, name, inSession) =>
     coordinator.announcePresence(id, name, inSession)
   );
-  safeHandle('coordinator:announceLastGame', (_, id, title, titleId) => {
+  onlineHandle('coordinator:announceLastGame', (_, id, title, titleId) => {
     const profileName = storage.getConfig().profile?.name || null;
     return coordinator.announceLastGame(id, title, titleId, profileName);
   });
-  safeHandle('coordinator:friendStatuses', (_, codes) => coordinator.friendStatuses(codes));
-  safeHandle('coordinator:claimAddress', (_, code, pubKey, name, profileId) =>
+  onlineHandle('coordinator:friendStatuses', (_, codes) => coordinator.friendStatuses(codes));
+  onlineHandle('coordinator:claimAddress', (_, code, pubKey, name, profileId) =>
     coordinator.claimAddress(code, pubKey, name, profileId)
   );
-  safeHandle('coordinator:uploadAvatar', (_, id, key, imageBase64) => {
+  onlineHandle('coordinator:uploadAvatar', (_, id, key, imageBase64) => {
     const effectiveKey = key && key.length >= 32 ? key : storage.getConfig().profile.ownerKey || key;
     return coordinator.uploadAvatar(id, effectiveKey, imageBase64);
   });
-  safeHandle('coordinator:deleteAvatar', (_, id, key) => {
+  onlineHandle('coordinator:deleteAvatar', (_, id, key) => {
     const effectiveKey = key && key.length >= 32 ? key : storage.getConfig().profile.ownerKey || key;
     return coordinator.deleteAvatar(id, effectiveKey);
   });
-  safeHandle('coordinator:fetchAvatar', (_, id: string) => coordinator.fetchAvatar(id));
-  safeHandle('coordinator:fetchMemberAvatar', (_, code: string, handle: string) =>
+  onlineHandle('coordinator:fetchAvatar', (_, id: string) => coordinator.fetchAvatar(id));
+  onlineHandle('coordinator:fetchMemberAvatar', (_, code: string, handle: string) =>
     coordinator.fetchMemberAvatar(code, handle)
   );
-  safeHandle('coordinator:sendFriendRequest', (_, targetCode: string, fromCode: string, fromName: string) =>
+  onlineHandle('coordinator:sendFriendRequest', (_, targetCode: string, fromCode: string, fromName: string) =>
     coordinator.sendFriendRequest(targetCode, fromCode, fromName)
   );
-  safeHandle('coordinator:fetchFriendInbox', (_, myCode: string) =>
+  onlineHandle('coordinator:fetchFriendInbox', (_, myCode: string) =>
     coordinator.fetchFriendInbox(myCode)
   );
-  safeHandle('coordinator:answerFriendRequest', (_, myCode: string, fromCode: string, accept: boolean, myName?: string) =>
-    coordinator.answerFriendRequest(myCode, fromCode, accept, myName || storage.getConfig().profile?.name || 'Joueur')
+  onlineHandle('coordinator:answerFriendRequest', (_, myCode: string, fromCode: string, accept: boolean, myName?: string) =>
+    coordinator.answerFriendRequest(myCode, fromCode, accept, myName || storage.getConfig().profile?.name || 'Jogador')
   );
-  safeHandle('coordinator:sendSessionInvite', (_, fromCode: string, toCode: string, sessionCode: string, fromName: string) =>
+  onlineHandle('coordinator:sendSessionInvite', (_, fromCode: string, toCode: string, sessionCode: string, fromName: string) =>
     coordinator.sendSessionInvite(fromCode, toCode, sessionCode, fromName)
   );
-  safeHandle('coordinator:dismissSessionInvite', (_, myCode: string, fromCode: string, sessionCode: string) =>
+  onlineHandle('coordinator:dismissSessionInvite', (_, myCode: string, fromCode: string, sessionCode: string) =>
     coordinator.dismissSessionInvite(myCode, fromCode, sessionCode)
   );
-  safeHandle('coordinator:clearFriendRequestInbox', (_, myCode: string) =>
+  onlineHandle('coordinator:clearFriendRequestInbox', (_, myCode: string) =>
     coordinator.clearFriendRequestInbox(myCode)
   );
-  safeHandle('coordinator:pingHost', (_, host: string) =>
+  onlineHandle('coordinator:pingHost', (_, host: string) =>
     coordinator.pingHost(host)
   );
-  safeHandle('coordinator:measureRelays', () =>
+  onlineHandle('coordinator:measureRelays', () =>
     coordinator.measureRelays()
   );
-  safeHandle('coordinator:reportJoinFailure', (_, reason, consoleType, code) =>
+  onlineHandle('coordinator:reportJoinFailure', (_, reason, consoleType, code) =>
     coordinator.reportJoinFailure(reason, consoleType, code)
   );
-  safeHandle('coordinator:reportEvent', (_, params) =>
+  onlineHandle('coordinator:reportEvent', (_, params) =>
     coordinator.reportEvent(params)
   );
 
@@ -542,13 +557,13 @@ export function setupIpc(
   });
 
   // --- WireGuard ---
-  safeHandle('wireguard:up', (_, info, dns) => {
+  onlineHandle('wireguard:up', (_, info, dns) => {
     const appData = app.getPath('userData');
     const privateKey = storage.getConfig().wgKeys.privateKey;
     return wireguard.up(info, privateKey, appData, dns);
   });
-  safeHandle('wireguard:down', () => wireguard.down());
-  safeHandle('wireguard:status', () => wireguard.getStatus());
+  onlineHandle('wireguard:down', () => wireguard.down());
+  onlineHandle('wireguard:status', () => wireguard.getStatus());
 
   // --- Emulators ---
   EmulatorManager.setOnGameExit(() => {
@@ -582,7 +597,7 @@ export function setupIpc(
       ? path.join(process.resourcesPath)
       : path.join(__dirname, '..', '..', 'src', 'renderer', 'assets');
 
-    if (cfg.settings.shareLastGame !== false && cfg.profile?.id && options?.romPath) {
+    if (ONLINE_ENABLED && cfg.settings.shareLastGame !== false && cfg.profile?.id && options?.romPath) {
       const fallbackName = path.basename(options.romPath, path.extname(options.romPath));
       const gameTitle = options.romTitle || options.displayName || fallbackName;
       if (gameTitle) {
@@ -601,13 +616,13 @@ export function setupIpc(
 
   // --- Application Updates ---
   safeHandle('app:checkForUpdates', async () => {
-    const currentVersion = app.getVersion() || '2.0.4';
+    const currentVersion = app.getVersion() || '0.1.0';
     let releaseData: any = null;
     pendingUpdate = null;
 
     try {
       const res = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases/latest`, {
-        headers: { 'User-Agent': 'Emufii-Desktop' },
+        headers: { 'User-Agent': 'Capivarii-Desktop' },
         signal: AbortSignal.timeout(6000),
       });
       if (res.ok) {
@@ -625,7 +640,7 @@ export function setupIpc(
         releaseUrl: RELEASES_PAGE,
         downloadUrl: RELEASES_PAGE,
         assetName: null,
-        notes: 'Your Emufii Desktop installation is up to date.',
+        notes: mainText(lang(), 'upToDate'),
       };
     }
 
@@ -659,7 +674,7 @@ export function setupIpc(
       releaseUrl,
       downloadUrl,
       assetName,
-      notes: releaseData.body || 'Includes the latest Emufii Desktop improvements, real-time friend status updates, and emulator configurations.',
+      notes: releaseData.body || mainText(lang(), 'updateNotes'),
     };
   });
 
@@ -689,10 +704,10 @@ export function setupIpc(
       const downloadsDir = app.getPath('downloads');
       const destPath = path.join(downloadsDir, assetName);
 
-      send('app:update-progress', { percent: 5, status: `Connecting to download ${assetName}...` });
+      send('app:update-progress', { percent: 5, status: mainText(lang(), 'updConnecting', { name: assetName }) });
 
       const response = await fetch(url, {
-        headers: { 'User-Agent': 'Emufii-Desktop' },
+        headers: { 'User-Agent': 'Capivarii-Desktop' },
         redirect: 'follow',
       });
       if (!response.ok || !response.body) {
@@ -712,12 +727,12 @@ export function setupIpc(
           const percent = Math.min(96, Math.round((receivedBytes / totalBytes) * 90) + 5);
           send('app:update-progress', {
             percent,
-            status: `Downloading update (${mbDone} MB / ${mbTotal} MB)...`,
+            status: mainText(lang(), 'updDownloadingOf', { done: mbDone, total: mbTotal }),
           });
         } else {
           send('app:update-progress', {
             percent: 55,
-            status: `Downloading update (${mbDone} MB)...`,
+            status: mainText(lang(), 'updDownloading', { done: mbDone }),
           });
         }
       }
@@ -734,7 +749,7 @@ export function setupIpc(
 
       send('app:update-progress', {
         percent: 100,
-        status: 'Update downloaded! Opening installer...',
+        status: mainText(lang(), 'updDone'),
       });
 
       if (process.platform === 'win32' && assetName.endsWith('.exe')) {

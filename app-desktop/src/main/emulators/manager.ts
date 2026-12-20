@@ -22,6 +22,8 @@ export interface LaunchOptions {
   ps2ElfCrc?: string | null;
   customExecutable?: string | null;
   appResourceDir?: string;
+  /** Plain local play: skip the netplay auto-configuration (ad hoc server, DEV9 link) meant for Emufii sessions. */
+  localOnly?: boolean;
 }
 
 export class EmulatorManager {
@@ -834,13 +836,13 @@ export class EmulatorManager {
     switch (consoleType) {
       case 'PSP':
         emuInfo = this.detectPpsspp(options.customExecutable || undefined);
-        if (options.discId) {
+        if (options.discId && !options.localOnly) {
           await this.configurePpsspp(options.discId);
         }
         break;
       case 'PS2':
         emuInfo = this.detectPcsx2(options.customExecutable || undefined);
-        if (options.discId && options.ps2ElfCrc) {
+        if (options.discId && options.ps2ElfCrc && !options.localOnly) {
           await this.configurePcsx2(
             options.discId,
             options.ps2ElfCrc,
