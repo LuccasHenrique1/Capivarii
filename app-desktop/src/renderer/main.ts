@@ -35,6 +35,8 @@ import { esc } from './js/html.js';
 import { renderGameScreen } from './js/screens/GameScreen.js';
 import { renderPanelPage } from './js/screens/PanelPages.js';
 import { openContextMenuAt } from './js/contextMenu.js';
+import { t, tCount, gamesLabel, applyStaticTranslations } from './js/i18n.js';
+import { ONLINE_ENABLED } from '../shared/online.js';
 
 const emuApi = (window as any).emufii;
 
@@ -132,10 +134,10 @@ async function rescanLibrary(announce = false) {
   try {
     const scanned = await emuApi.library.scan();
     store.set({ roms: scanned });
-    if (announce) toast(`Library refreshed · ${scanned.length} ${scanned.length === 1 ? 'game' : 'games'}`, 'success', 2500);
+    if (announce) toast(t('library_refreshed', { games: gamesLabel(scanned.length) }), 'success', 2500);
   } catch (err) {
     console.error('Scan failed:', err);
-    if (announce) toast('Could not scan your ROM folders.', 'error');
+    if (announce) toast(t('scan_failed'), 'error');
   }
 }
 
@@ -188,9 +190,9 @@ function setupDragAndDrop() {
       const config = await emuApi.config.get();
       store.set({ settings: { ...store.get().settings, ...config.settings } });
       await rescanLibrary();
-      toast(`Added ${added} ${added === 1 ? 'item' : 'items'} to your library`, 'success', 2500);
+      toast(tCount('added_items', added), 'success', 2500);
     } else {
-      toast('Nothing to add: drop ROM files or game folders.', 'info');
+      toast(t('nothing_to_add'), 'info');
     }
   });
 }
@@ -245,7 +247,10 @@ async function bootstrap() {
     document.body.classList.toggle('is-maximized', isMax);
     const maxBtn = document.getElementById('btnWinMaximize');
     if (maxBtn) {
-      maxBtn.title = isMax ? 'Restore' : 'Maximize';
+      maxBtn.title = isMax ? t('win_restore') : t('win_maximize');
+      maxBtn.setAttribute('aria-label', maxBtn.title);
+      maxBtn.dataset.i18nTitle = isMax ? 'win_restore' : 'win_maximize';
+      maxBtn.dataset.i18nAria = maxBtn.dataset.i18nTitle;
       maxBtn.innerHTML = isMax
         ? `<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="2.5" y="0.5" width="7" height="7"/><rect x="0.5" y="2.5" width="7" height="7"/></svg>`
         : `<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="0.5" y="0.5" width="9" height="9"/></svg>`;
@@ -293,6 +298,7 @@ async function bootstrap() {
     sfx.play('click');
     toggleFloatingPanel('profile');
   });
+  document.getElementById('btnThemeToggle')?.addEventListener('click', toggleTheme);
   document.getElementById('vpsStatusChip')?.addEventListener('click', () => {
     sfx.play('click');
     toggleFloatingPanel('server');
@@ -301,12 +307,12 @@ async function bootstrap() {
     sfx.play('click');
     openContextMenuAt(e.currentTarget as HTMLElement, [
       {
-        label: 'Add game files…',
+        label: t('add_game_files'),
         icon: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
         action: addRomFiles,
       },
       {
-        label: 'Add a folder…',
+        label: t('add_a_folder'),
         icon: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
         action: addRomFolder,
       },
@@ -340,10 +346,97 @@ async function bootstrap() {
   if (backdropCanvas) trayBackdrop = new TrayBackdrop(backdropCanvas);
 
   store.set({ profile: config.profile, settings: config.settings });
+  applyStaticTranslations();
+  updateThemeToggle();
   updateRail(store.get());
 
   loadMetadataAndScan();
 
+  // Etapa 1: nothing below talks to the network while ONLINE_ENABLED is false (see src/shared/online.ts).
+  if (ONLINE_ENABLED) {
+    startOnlineServices(config);
+  } else {
+    document.getElementById('vpsLamp')?.classList.remove('active');
+    document.getElementById('vpsStatusChip')?.classList.add('online-soon');
+  }
+
+  if (config.settings?.autoDownloadUpdates !== false && emuApi?.updates?.check) {
+    setTimeout(() => {
+      emuApi.updates
+        .check()
+        .then((res: any) => res?.updateAvailable && openUpdateModal(res))
+        .catch(() => {});
+    }, 3500);
+  }
+
+  let last = libraryKey(store.get());
+  let lastView = '';
+  let lastLanguage = store.get().settings.language;
+  store.subscribe((state) => {
+    if (state.settings.language !== lastLanguage) {
+      lastLanguage = state.settings.language;
+      applyStaticTranslations();
+      document.getElementById('railConsoles')?.removeAttribute('data-key');
+    }
+    updateRail(state);
+    updateThemeToggle();
+    document.body.classList.toggle('reduce-motion', state.settings.animations === false);
+
+    const resolvedTheme = resolveTheme(state.settings.theme || 'dark');
+    if (resolvedTheme !== document.body.dataset.theme) {
+      withTransition(() => {
+        document.body.dataset.theme = resolvedTheme;
+        trayBackdrop?.update();
+      }, 'theme');
+    }
+
+    const key = libraryKey(state);
+    const libraryChanged = key !== last;
+    last = key;
+    const viewKey = `${state.consoleFilter}|${state.settings.libraryLayout}|${state.settings.librarySort}`;
+    const viewChanged = viewKey !== lastView;
+    lastView = viewKey;
+
+    if (currentRenderedScreen !== state.currentScreen) {
+      currentRenderedScreen = state.currentScreen;
+      const screen = state.currentScreen;
+      withTransition(() => renderCurrentScreen(screen), 'screen');
+    } else if (currentRenderedScreen === 'library' && libraryChanged) {
+      // Typing in the search box re-renders on every key: only cross-fade real view changes.
+      if (viewChanged) withTransition(() => renderCurrentScreen('library', false));
+      else renderCurrentScreen('library', false);
+    }
+  });
+
+  renderCurrentScreen('splash');
+}
+
+// Dark <-> light in one click (title bar). OLED and "system" count as dark / whatever they resolve to.
+async function toggleTheme() {
+  const settings = store.get().settings;
+  const next = resolveTheme(settings.theme || 'dark') === 'light' ? 'dark' : 'light';
+  sfx.play('toggle');
+  await emuApi.config.updateSettings({ theme: next });
+  store.set({ settings: { ...store.get().settings, theme: next } });
+  toast(t(next === 'light' ? 'theme_toggled_light' : 'theme_toggled_dark'), 'info', 1400);
+}
+
+function updateThemeToggle() {
+  const btn = document.getElementById('btnThemeToggle');
+  if (!btn) return;
+  const light = resolveTheme(store.get().settings.theme || 'dark') === 'light';
+  const key = light ? 'theme_toggle_to_dark' : 'theme_toggle_to_light';
+  btn.dataset.mode = light ? 'light' : 'dark';
+  if (btn.dataset.i18nTitle !== key || btn.title !== t(key)) {
+    btn.dataset.i18nTitle = key;
+    btn.dataset.i18nAria = key;
+    btn.title = t(key);
+    btn.setAttribute('aria-label', t(key));
+  }
+}
+
+// Emufii coordinator presence, avatar sync and friend polling. Off in etapa 1; etapa 2 swaps the backend.
+function startOnlineServices(config: any) {
   checkCoordinatorStatus();
   setInterval(checkCoordinatorStatus, 30000);
 
@@ -379,49 +472,6 @@ async function bootstrap() {
   };
   pollFriendsRealtime();
   setInterval(pollFriendsRealtime, 5000);
-
-  if (config.settings?.autoDownloadUpdates !== false && emuApi?.updates?.check) {
-    setTimeout(() => {
-      emuApi.updates
-        .check()
-        .then((res: any) => res?.updateAvailable && openUpdateModal(res))
-        .catch(() => {});
-    }, 3500);
-  }
-
-  let last = libraryKey(store.get());
-  let lastView = '';
-  store.subscribe((state) => {
-    updateRail(state);
-    document.body.classList.toggle('reduce-motion', state.settings.animations === false);
-
-    const resolvedTheme = resolveTheme(state.settings.theme || 'dark');
-    if (resolvedTheme !== document.body.dataset.theme) {
-      withTransition(() => {
-        document.body.dataset.theme = resolvedTheme;
-        trayBackdrop?.update();
-      }, 'theme');
-    }
-
-    const key = libraryKey(state);
-    const libraryChanged = key !== last;
-    last = key;
-    const viewKey = `${state.consoleFilter}|${state.settings.libraryLayout}|${state.settings.librarySort}`;
-    const viewChanged = viewKey !== lastView;
-    lastView = viewKey;
-
-    if (currentRenderedScreen !== state.currentScreen) {
-      currentRenderedScreen = state.currentScreen;
-      const screen = state.currentScreen;
-      withTransition(() => renderCurrentScreen(screen), 'screen');
-    } else if (currentRenderedScreen === 'library' && libraryChanged) {
-      // Typing in the search box re-renders on every key: only cross-fade real view changes.
-      if (viewChanged) withTransition(() => renderCurrentScreen('library', false));
-      else renderCurrentScreen('library', false);
-    }
-  });
-
-  renderCurrentScreen('splash');
 }
 
 function libraryKey(state: AppState): string {
@@ -434,6 +484,7 @@ function libraryKey(state: AppState): string {
     s.libraryLayout,
     s.librarySort,
     s.theme,
+    s.language,
     (s.hiddenRoms || []).join(','),
     (s.hiddenConsoles || []).join(','),
     s.hideIncompatible,
@@ -461,23 +512,24 @@ function updateRail(state: AppState) {
     }
   }
 
-  if (dotEl) dotEl.className = `user-status-dot ${getPresence()}`;
+  if (dotEl) dotEl.className = `user-status-dot ${ONLINE_ENABLED ? getPresence() : 'idle'}`;
 
   if (subtitleEl) {
     const friendsList = state.settings.friends || [];
     const onlineCount = friendsList.filter((code) => !!state.friendStatuses?.present?.[code]).length;
-    subtitleEl.textContent =
-      getPresence() === 'offline'
-        ? 'Invisible'
-        : friendsList.length === 0
-        ? 'Online'
-        : onlineCount > 0
-        ? `${onlineCount} ${onlineCount === 1 ? 'friend' : 'friends'} online`
-        : `0 of ${friendsList.length} friends online`;
+    subtitleEl.textContent = !ONLINE_ENABLED
+      ? t('presence_local')
+      : getPresence() === 'offline'
+      ? t('presence_invisible')
+      : friendsList.length === 0
+      ? t('presence_online')
+      : onlineCount > 0
+      ? t(onlineCount === 1 ? 'friend_online' : 'friends_online', { count: onlineCount })
+      : t('friends_online_of', { total: friendsList.length });
   }
 
   const nameEl = document.getElementById('railProfileName');
-  if (nameEl) nameEl.textContent = state.profile.name || 'Player';
+  if (nameEl) nameEl.textContent = state.profile.name || t('player');
 
   const navScreen: Record<string, string> = { game: 'library', session: 'sessions' };
   const activeNav = navScreen[state.currentScreen] || state.currentScreen;
@@ -496,7 +548,7 @@ function updateRail(state: AppState) {
     const friends = state.settings.friends || [];
     const online = friends.filter((code) => !!state.friendStatuses?.present?.[code]).length;
     const pending = (state.settings.pendingFriendRequests || []).length + (state.settings.pendingSessionInvites || []).length;
-    friendsBadge.textContent = pending ? String(pending) : online ? `${online} on` : '';
+    friendsBadge.textContent = !ONLINE_ENABLED ? '' : pending ? String(pending) : online ? `${online} on` : '';
     friendsBadge.classList.toggle('alert', pending > 0);
   }
 
@@ -623,6 +675,7 @@ async function checkCoordinatorStatus() {
   const lamp = document.getElementById('vpsLamp');
   const chip = document.getElementById('vpsStatusChip');
   const text = document.getElementById('vpsText');
+  if (!ONLINE_ENABLED) return;
   const region = REGION_NAMES[localStorage.getItem('emufii_server_region') || 'auto'] || REGION_NAMES.auto;
   let online = false;
   let present = 0;
@@ -637,7 +690,7 @@ async function checkCoordinatorStatus() {
   if (chip) {
     chip.title = online
       ? `Coordinator online${present ? ` (${present} players)` : ''} · Click to pick a relay region`
-      : 'Cannot reach the Emufii coordinator';
+      : 'Cannot reach the coordinator';
   }
   if (online) refreshRelayLatencies().catch(() => {});
 }
