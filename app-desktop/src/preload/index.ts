@@ -143,6 +143,28 @@ export const api = {
   installer: {
     launchInstalledApp: () => ipcRenderer.invoke('installer:launchInstalledApp'),
   },
+  online: {
+    getState: () => ipcRenderer.invoke('online:getState'),
+    refresh: () => ipcRenderer.invoke('online:refresh'),
+    installTailscale: () => ipcRenderer.invoke('online:installTailscale'),
+    login: () => ipcRenderer.invoke('online:login'),
+    openLoginAgain: () => ipcRenderer.invoke('online:openLoginAgain'),
+    openTailscaleApp: () => ipcRenderer.invoke('online:openTailscaleApp'),
+    dismissFirewallNotice: () => ipcRenderer.invoke('online:dismissFirewallNotice'),
+    host: (req: unknown) => ipcRenderer.invoke('online:host', req),
+    join: (req: unknown) => ipcRenderer.invoke('online:join', req),
+    leave: () => ipcRenderer.invoke('online:leave'),
+    testRoom: () => ipcRenderer.invoke('online:testRoom'),
+    saveCredential: (token: string) => ipcRenderer.invoke('online:saveCredential', token),
+    clearCredential: () => ipcRenderer.invoke('online:clearCredential'),
+    invite: (kind: 'rede' | 'sala') => ipcRenderer.invoke('online:invite', kind),
+    openAdmin: (page: 'users' | 'machines' | 'keys' | 'download') => ipcRenderer.invoke('online:openAdmin', page),
+    onUpdate: (callback: (view: any) => void) => {
+      const listener = (_: any, data: any) => callback(data);
+      ipcRenderer.on('online:update', listener);
+      return () => ipcRenderer.removeListener('online:update', listener);
+    },
+  },
   openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
 };
