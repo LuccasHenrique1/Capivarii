@@ -4173,3 +4173,113 @@ body.reduce-motion *::after {
     display: none;
   }
 }
+
+/* ── Emufii 3.0 3D shelf ───────────────────────────────────────────────
+   The physical-media stage draws real cases on a canvas over the cards;
+   the card tiles only give each case its place and size. */
+.stage-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.carousel-container.shelf-3d {
+  --card-h: clamp(170px, min(26vw, 36vh), 340px);
+}
+
+.shelf-3d .shelf-floor {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: calc(50% + var(--card-h) / 2 + 8px);
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent-ui) 22%, transparent), transparent 70%);
+  filter: blur(6px);
+  opacity: 0.8;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.shelf-3d .shelf-floor::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ink-primary) 18%, transparent) 20%, color-mix(in srgb, var(--ink-primary) 18%, transparent) 80%, transparent);
+}
+
+.shelf-3d .roms-carousel-track {
+  column-gap: 34px;
+}
+
+.carousel-card.shelf-card {
+  width: calc(var(--card-h) * var(--aspect));
+  border-radius: 8px;
+}
+
+.carousel-card.shelf-card .cursor-ring {
+  display: none;
+}
+
+.carousel-artwork-wrap.case-tile {
+  width: calc(var(--card-h) * var(--aspect));
+  height: var(--card-h);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+/* Until its case is ready the tile shows the flat cover; then the case covers it. */
+.case-tile.has-case > * {
+  visibility: hidden;
+}
+
+.carousel-card.shelf-card.neighbor {
+  opacity: 1;
+  filter: none;
+}
+
+.carousel-card.shelf-card .carousel-title {
+  position: relative;
+  z-index: 4;
+  margin-top: 26px;
+  max-width: calc(var(--card-h) * 1.4);
+}
+
+.carousel-card.shelf-card.active .carousel-title {
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+/* Hero: the selected game's case, tilting under the pointer and turning when dragged. */
+.hero-art.hero-case.has-case {
+  width: calc(128px * var(--aspect));
+  min-width: 72px;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  overflow: visible;
+  cursor: grab;
+}
+
+.hero-art.hero-case.has-case:active {
+  cursor: grabbing;
+}
+
+.hero-art.hero-case.has-case > :not(.stage-canvas) {
+  visibility: hidden;
+}
+
+.hero-art.hero-case .stage-canvas {
+  inset: -24px;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+}

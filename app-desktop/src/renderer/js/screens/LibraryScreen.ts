@@ -7,6 +7,7 @@ import { openContextMenu, openContextMenuAt, MenuEntry } from '../contextMenu.js
 import { promptText } from '../dialogs.js';
 import { toast } from '../toast.js';
 import type { RomItem } from '../../../main/library/scanner.js';
+import { hasCase, caseAspect, shelfItemFor, createShelf, createSingleCase } from '../shelf3d.js';
 
 type Layout = 'grid' | 'carousel' | 'list';
 type ConsoleGroup = { console: string; roms: RomItem[] };
@@ -187,6 +188,11 @@ export function renderArtwork(r: RomItem, imgClass: string, placeholderClass = '
     </div>`;
 }
 
+/** Aspect ratio of the 3D case for this game's console, or null when it keeps a flat cover. */
+function caseOf(r: RomItem): number | null {
+  return hasCase(r.console) ? caseAspect(r.console) : null;
+}
+
 function countLabel(n: number): string {
   return `${n} ${n === 1 ? 'game' : 'games'}`;
 }
@@ -200,7 +206,7 @@ function renderHero(rom: RomItem | null): string {
     <div class="hero-backdrop" style="--hero-a: ${c1}; --hero-b: ${c2};">
       ${rom.artworkUrl ? `<img src="${esc(rom.artworkUrl)}" data-fallback="${esc(rom.fallbackArtworkUrl || '')}" alt="" draggable="false">` : ''}
     </div>
-    <div class="hero-art">${renderArtwork(rom, 'rom-artwork')}</div>
+    <div class="hero-art${caseOf(rom) ? ' hero-case' : ''}"${caseOf(rom) ? ` style="--aspect: ${caseOf(rom)}"` : ''}>${renderArtwork(rom, 'rom-artwork')}</div>
     <div class="hero-info">
       <div class="hero-eyebrow">${esc(getConsoleFriendlyName(consoleOf(rom)))}</div>
       <h2 class="hero-title">${esc(romTitle(rom))}</h2>
@@ -258,14 +264,15 @@ function renderListItems(roms: RomItem[]): string {
 function renderRoms(state: AppState, roms: RomItem[], layout: Layout): string {
   if (layout === 'carousel') {
     return `
-      <div class="carousel-container" data-own-arrows="x">
+      <div class="carousel-container${roms.some((r) => caseOf(r)) ? ' shelf-3d' : ''}" data-own-arrows="x">
+        <div class="shelf-floor" aria-hidden="true"></div>
         <div class="roms-carousel-track" id="carouselTrack">
           ${roms
             .map(
               (r, idx) => `
-            <div class="carousel-card ${idx === carouselIndex ? 'active' : 'neighbor'}" data-rom-id="${esc(r.id)}" data-index="${idx}" role="button" tabindex="${idx === carouselIndex ? 0 : -1}" aria-label="${esc(romTitle(r))}">
+            <div class="carousel-card ${idx === carouselIndex ? 'active' : 'neighbor'}${caseOf(r) ? ' shelf-card' : ''}" data-rom-id="${esc(r.id)}" data-index="${idx}" role="button" tabindex="${idx === carouselIndex ? 0 : -1}" aria-label="${esc(romTitle(r))}"${caseOf(r) ? ` style="--aspect: ${caseOf(r)}"` : ''}>
               <span class="cursor-ring static" aria-hidden="true"></span>
-              <div class="carousel-artwork-wrap">
+              <div class="carousel-artwork-wrap${caseOf(r) ? ' case-tile' : ''}">
                 ${renderArtwork(r, 'rom-artwork')}
                 <span class="rom-tile-badge">${esc(r.console)}</span>
                 ${renderCompatBadge(r.compatRating)}
@@ -357,7 +364,7 @@ function renderToolbar(state: AppState): string {
         </label>
         <div class="view-controls" role="group" aria-label="Layout">
           ${layoutBtn('grid', 'Grid', '1', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>')}
-          ${layoutBtn('carousel', 'Carousel', '2', '<rect x="7" y="3" width="10" height="18" rx="2"/><rect x="2" y="6" width="3" height="12" rx="1" opacity="0.4"/><rect x="19" y="6" width="3" height="12" rx="1" opacity="0.4"/>')}
+          ${layoutBtn('carousel', '3D shelf', '2', '<rect x="7" y="3" width="10" height="18" rx="2"/><rect x="2" y="6" width="3" height="12" rx="1" opacity="0.4"/><rect x="19" y="6" width="3" height="12" rx="1" opacity="0.4"/>')}
           ${layoutBtn('list', 'List', '3', '<rect x="3" y="4" width="18" height="4" rx="1.5"/><rect x="3" y="10" width="18" height="4" rx="1.5"/><rect x="3" y="16" width="18" height="4" rx="1.5"/>')}
         </div>
       </div>
@@ -626,7 +633,23 @@ export function renderLibraryScreen(container: HTMLElement) {
     void hero.offsetWidth;
     hero.classList.add('swap');
     hero.innerHTML = renderHero(rom);
+    heroCase?.dispose();
+    heroCase = null;
+    const art = hero.querySelector<HTMLElement>('.hero-art.hero-case');
+    if (art) {
+      heroCase = createSingleCase(art, art);
+      if (heroCase) {
+        art.classList.add('has-case');
+        const item = shelfItemFor(rom, art, romTitle(rom), getConsoleFriendlyName(consoleOf(rom)));
+        heroCase.setItem({ key: `hero:${item.key}`, console: item.console, consoleName: item.consoleName, title: item.title, artwork: item.artwork });
+      }
+    }
   };
+  let heroCase: ReturnType<typeof createSingleCase> = null;
+  cleanups.push(() => {
+    heroCase?.dispose();
+    heroCase = null;
+  });
   hero.dataset.romId = '';
   showHero(roms.some((r) => r.id === heroRomId) ? heroRomId : null);
 
@@ -634,7 +657,8 @@ export function renderLibraryScreen(container: HTMLElement) {
     const rom = romById(hero.dataset.romId);
     if (!rom) return;
     const target = e.target as HTMLElement;
-    if (target.closest('#btnHeroPlay')) {
+    if (target.closest('.hero-art') && heroCase?.consumedClick) return;
+    if (target.closest('#btnHeroPlay') || target.closest('.hero-art')) {
       sfx.play('click');
       openFactSheet(rom);
     } else if (target.closest('#btnHeroMore')) {
@@ -703,7 +727,7 @@ export function renderLibraryScreen(container: HTMLElement) {
   });
 
   if (isCarousel) {
-    cleanups.push(setupCarousel(viewport, roms.length, activate, on, (card) => showHero(card.dataset.romId || null)));
+    cleanups.push(setupCarousel(viewport, roms, activate, on, (card) => showHero(card.dataset.romId || null)));
   } else if (roms.length) {
     cleanups.push(setupCursor(viewport, (id) => showHero(id), on));
   }
@@ -715,7 +739,7 @@ export function renderLibraryScreen(container: HTMLElement) {
 
 function setupCarousel(
   viewport: HTMLElement,
-  count: number,
+  roms: RomItem[],
   activate: (el: HTMLElement) => void,
   on: Listen,
   onActive: (card: HTMLElement) => void
@@ -724,6 +748,20 @@ function setupCarousel(
   const box = viewport.querySelector<HTMLElement>('.carousel-container');
   const cards = Array.from(viewport.querySelectorAll<HTMLElement>('.carousel-card'));
   if (!track || !box || cards.length === 0) return () => {};
+  const count = roms.length;
+
+  // Emufii 3.0 shelf: real 3D cases standing over the cards (consoles without a case keep their cover).
+  const shelf = box.classList.contains('shelf-3d') ? createShelf(box) : null;
+  const shelfItems = shelf
+    ? cards
+        .map((card) => {
+          const rom = roms.find((r) => r.id === card.dataset.romId);
+          const tile = card.querySelector<HTMLElement>('.case-tile');
+          return rom && tile ? shelfItemFor(rom, tile, romTitle(rom), getConsoleFriendlyName(consoleOf(rom))) : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => !!x)
+    : [];
+  if (!shelf) box.classList.remove('shelf-3d');
 
   const update = (focus = false) => {
     cards.forEach((card, idx) => {
@@ -732,12 +770,13 @@ function setupCarousel(
       card.classList.toggle('neighbor', !active);
       card.tabIndex = active ? 0 : -1;
     });
-    const card = cards[0];
-    const step = card.offsetWidth + parseFloat(getComputedStyle(track).columnGap || '28');
-    const offset = box.clientWidth / 2 - card.offsetWidth / 2 - carouselIndex * step;
+    // Cards can differ in width (each console's case has its own shape): centre the active one by its own box.
+    const card = cards[carouselIndex];
+    const offset = box.clientWidth / 2 - (card.offsetLeft + card.offsetWidth / 2);
     track.style.transform = `translateX(${offset}px)`;
     if (focus) cards[carouselIndex].focus({ preventScroll: true });
     onActive(cards[carouselIndex]);
+    shelf?.setItems(shelfItems, cards[carouselIndex].dataset.romId || null);
   };
 
   const move = (delta: number) => {
@@ -752,10 +791,34 @@ function setupCarousel(
   const ro = new ResizeObserver(() => update());
   ro.observe(box);
 
+  if (shelf) {
+    on(box, 'pointerover', (e: PointerEvent) => {
+      const card = (e.target as HTMLElement).closest<HTMLElement>('.carousel-card');
+      shelf.hover(card?.dataset.romId || null);
+    });
+    on(box, 'pointerleave', () => shelf.hover(null));
+    // Shift+drag turns the selected case around to see its back.
+    let turning: { x: number; y: number } | null = null;
+    on(box, 'pointerdown', (e: PointerEvent) => {
+      if (e.button === 0 && e.shiftKey) turning = { x: e.clientX, y: e.clientY };
+    });
+    on(window, 'pointermove', (e: PointerEvent) => {
+      if (!turning) return;
+      const key = cards[carouselIndex].dataset.romId;
+      if (key) shelf.turn(key, (e.clientX - turning.x) * 0.012, (e.clientY - turning.y) * 0.008);
+      turning = { x: e.clientX, y: e.clientY };
+    });
+    on(window, 'pointerup', () => {
+      if (!turning) return;
+      turning = null;
+      shelf.release();
+    });
+  }
+
   let dragStart: number | null = null;
   let dragged = false;
   on(box, 'pointerdown', (e: PointerEvent) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.shiftKey) return;
     dragStart = e.clientX;
     dragged = false;
   });
@@ -816,5 +879,8 @@ function setupCarousel(
     }
   });
 
-  return () => ro.disconnect();
+  return () => {
+    ro.disconnect();
+    shelf?.dispose();
+  };
 }

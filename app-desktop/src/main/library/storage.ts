@@ -152,7 +152,7 @@ export class Storage {
       accent: (loaded.settings?.accent as any) || 'teal',
       animations: loaded.settings?.animations !== false,
       soundEffects: loaded.settings?.soundEffects !== false,
-      libraryLayout: loaded.settings?.libraryLayout || 'grid',
+      libraryLayout: loaded.settings?.libraryLayout || 'carousel',
       librarySort: loaded.settings?.librarySort || 'console',
       coordinatorUrl: loaded.settings?.coordinatorUrl || 'https://coord.emufii.xyz',
       customEmulatorPaths: loaded.settings?.customEmulatorPaths || {},

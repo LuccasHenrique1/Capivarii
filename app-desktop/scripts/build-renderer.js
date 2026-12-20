@@ -46,6 +46,8 @@ async function build() {
 
   // 3. Copy assets
   copyDir(path.join(srcRenderer, 'assets'), path.join(distRenderer, 'assets'));
+  // 3b. Copy prebuilt vendor scripts (the 3.0 shelf stage: three.js + case models)
+  copyDir(path.join(srcRenderer, 'vendor'), path.join(distRenderer, 'vendor'));
 
   // 4. Bundle TS/JS for renderer
   const entryPoints = [path.join(srcRenderer, 'main.ts')];

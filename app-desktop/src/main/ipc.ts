@@ -1,4 +1,5 @@
-import { ipcMain, dialog, BrowserWindow, app, shell, nativeImage } from 'electron';
+import { ipcMain, dialog, BrowserWindow, app, shell, nativeImage, net } from 'electron';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import { Storage, ensureSpecialRomDirectory, getSpecialRomDirectory } from './library/storage.js';
@@ -257,6 +258,49 @@ export function setupIpc(
     }
 
     return items;
+  });
+
+  // Cover art for the 3D cases: the stage needs pixels it can read, and most cover hosts send no CORS
+  // headers, so the main process fetches the image and hands back a data URL. Only image files from the
+  // known cover hosts or the local disk.
+  const ARTWORK_HOSTS = new Set(['art.gametdb.com', 'raw.githubusercontent.com', 'thumbnails.libretro.com']);
+  const artworkCache = new Map<string, Promise<string | null>>();
+  safeHandle('library:artworkData', async (_, url: string) => {
+    if (typeof url !== 'string' || url.length > 2048) return null;
+    let cached = artworkCache.get(url);
+    if (cached) return cached;
+    cached = (async () => {
+      try {
+        const parsed = new URL(url);
+        let bytes: Buffer;
+        let type: string;
+        if (parsed.protocol === 'file:') {
+          const file = fileURLToPath(parsed);
+          const ext = path.extname(file).toLowerCase();
+          const types: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+          if (!types[ext]) return null;
+          const stat = await fs.promises.stat(file);
+          if (!stat.isFile() || stat.size > 8 * 1024 * 1024) return null;
+          bytes = await fs.promises.readFile(file);
+          type = types[ext];
+        } else if (parsed.protocol === 'https:' && ARTWORK_HOSTS.has(parsed.hostname)) {
+          const res = await net.fetch(url);
+          if (!res.ok) return null;
+          type = (res.headers.get('content-type') || '').split(';')[0].trim();
+          if (!/^image\/(png|jpeg|webp)$/.test(type)) return null;
+          bytes = Buffer.from(await res.arrayBuffer());
+          if (bytes.length > 8 * 1024 * 1024) return null;
+        } else {
+          return null;
+        }
+        return `data:${type};base64,${bytes.toString('base64')}`;
+      } catch {
+        return null;
+      }
+    })();
+    artworkCache.set(url, cached);
+    if (artworkCache.size > 300) artworkCache.delete(artworkCache.keys().next().value as string);
+    return cached;
   });
 
   safeHandle('library:addDirectory', async (_, dir: string) => {

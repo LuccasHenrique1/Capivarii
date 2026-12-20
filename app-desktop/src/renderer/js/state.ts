@@ -101,7 +101,7 @@ class StateStore {
       accent: 'teal',
       animations: true,
       soundEffects: true,
-      libraryLayout: 'grid',
+      libraryLayout: 'carousel',
       librarySort: 'console',
       coordinatorUrl: 'https://coord.emufii.xyz',
       customEmulatorPaths: {},

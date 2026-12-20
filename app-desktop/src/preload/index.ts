@@ -49,6 +49,7 @@ export const api = {
       ipcRenderer.invoke('library:importRomFiles', filePaths, targetDir),
     fetchCompat: () => ipcRenderer.invoke('library:fetchCompat'),
     fetchMeta: () => ipcRenderer.invoke('library:fetchMeta'),
+    artworkData: (url: string) => ipcRenderer.invoke('library:artworkData', url),
   },
   coordinator: {
     checkHealth: () => ipcRenderer.invoke('coordinator:checkHealth'),
