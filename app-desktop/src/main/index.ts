@@ -6,6 +6,10 @@ import os from 'node:os';
 import { Storage } from './library/storage.js';
 import { setupIpc, teardownTunnel } from './ipc.js';
 import { isBlockedHost } from '../shared/online.js';
+import { installNetGuard } from './netGuard.js';
+
+// Before anything can open a connection: Node-side requests to the Emufii servers throw.
+installNetGuard();
 
 // Capivarii's own identity and data folder (%APPDATA%\Capivarii on Windows), set before anything reads
 // userData: the Storage below reads config.json as soon as it is constructed, and the single-instance lock is keyed on it.
@@ -189,7 +193,7 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   // Second line of defence for etapa 1: cancel any request from a window to the old Emufii backend.
-  // (Main-process code paths are switched off in ipc.ts through ONLINE_ENABLED.)
+  // (Main-process code paths are switched off in ipc.ts through EMUFII_ONLINE_ENABLED.)
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, callback) => {
     let blocked = false;
     try {

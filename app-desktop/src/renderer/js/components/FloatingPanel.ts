@@ -4,7 +4,7 @@ import { esc, initials } from '../html.js';
 import { toast, errorMessage } from '../toast.js';
 import { withTransition } from '../motion.js';
 import { t } from '../i18n.js';
-import { ONLINE_ENABLED } from '../../../shared/online.js';
+import { EMUFII_ONLINE_ENABLED } from '../../../shared/online.js';
 import { formatFriendCode, attachFriendCodeInputFormatter } from '../../../main/profile/friendCode.js';
 import { normalizeSessionCode } from '../../../main/network/sessionCodes.js';
 import type { OpenSession } from '../../../main/network/coordinator.js';
@@ -261,7 +261,7 @@ export function renderOnlineSoonCard(): string {
 function getTabHeaderInfo(tab: FloatingTab, profile: any) {
   switch (tab) {
     case 'server':
-      if (!ONLINE_ENABLED) {
+      if (!EMUFII_ONLINE_ENABLED) {
         return {
           title: t('server_name'),
           subtitle: t('online_soon'),
@@ -301,7 +301,7 @@ function getTabHeaderInfo(tab: FloatingTab, profile: any) {
     case 'profile':
       return {
         title: t('your_profile'),
-        subtitle: ONLINE_ENABLED ? 'What other players see in lobbies' : t('online_soon'),
+        subtitle: EMUFII_ONLINE_ENABLED ? 'What other players see in lobbies' : t('online_soon'),
         icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
         action: '',
       };
@@ -322,7 +322,7 @@ function isShowing(tab: FloatingTab): boolean {
 }
 
 export function mountPanelPage(host: HTMLElement, page: PanelPage): () => void {
-  if (!ONLINE_ENABLED) {
+  if (!EMUFII_ONLINE_ENABLED) {
     host.innerHTML = renderOnlineSoonCard();
     return () => {};
   }
@@ -418,7 +418,7 @@ export function renderFloatingPanel() {
       <div class="floating-panel-body" id="floatingPanelBody" data-scroll-key="body">
         ${
           currentTab === 'server'
-            ? ONLINE_ENABLED ? renderServerTab() : renderOnlineSoonCard()
+            ? EMUFII_ONLINE_ENABLED ? renderServerTab() : renderOnlineSoonCard()
             : currentTab === 'sessions'
             ? renderSessionsTab()
             : currentTab === 'join'
@@ -430,7 +430,7 @@ export function renderFloatingPanel() {
       </div>
     </div>
   `, () => {
-    if (currentTab === 'server') ONLINE_ENABLED && attachServerListeners(panel);
+    if (currentTab === 'server') EMUFII_ONLINE_ENABLED && attachServerListeners(panel);
     else if (currentTab === 'sessions') attachSessionsListeners(panel);
     else if (currentTab === 'join') attachJoinListeners(panel);
     else if (currentTab === 'friends') attachFriendsListeners(panel);
@@ -489,7 +489,7 @@ export function getSelectedRegion(): string | null {
 }
 
 export function updateHeaderVpsLabel() {
-  if (!ONLINE_ENABLED) return;
+  if (!EMUFII_ONLINE_ENABLED) return;
   const vpsText = document.getElementById('vpsText');
   if (!vpsText) return;
   const lampOn = document.getElementById('vpsLamp')?.classList.contains('active');
@@ -499,7 +499,7 @@ export function updateHeaderVpsLabel() {
 }
 
 export async function refreshRelayLatencies() {
-  if (!ONLINE_ENABLED || measuringRelays) return;
+  if (!EMUFII_ONLINE_ENABLED || measuringRelays) return;
   const emuApi = (window as any).emufii;
   if (!emuApi?.coordinator?.measureRelays) return;
 
@@ -649,7 +649,7 @@ function attachSessionsListeners(panel: HTMLElement) {
 }
 
 async function refreshSessions() {
-  if (!ONLINE_ENABLED || loadingSessions) return;
+  if (!EMUFII_ONLINE_ENABLED || loadingSessions) return;
   const emuApi = (window as any).emufii;
   loadingSessions = true;
   if (isShowing('sessions')) renderFloatingPanel();
@@ -1032,7 +1032,7 @@ function renderLocalProfileTab(): string {
 }
 
 function renderProfileTab(): string {
-  if (!ONLINE_ENABLED) return renderLocalProfileTab();
+  if (!EMUFII_ONLINE_ENABLED) return renderLocalProfileTab();
   const { profile, settings } = store.get();
   return `
     <div class="profile-card">
@@ -1133,7 +1133,7 @@ function attachProfileListeners(panel: HTMLElement) {
       const headerDot = document.getElementById('headerStatusDot');
       if (headerDot) headerDot.className = `user-status-dot ${p}`;
       const profile = store.get().profile;
-      if (ONLINE_ENABLED && p !== 'offline' && profile.id) {
+      if (EMUFII_ONLINE_ENABLED && p !== 'offline' && profile.id) {
         emuApi.coordinator.announcePresence(profile.id, profile.name, false).catch(() => {});
       }
       renderFloatingPanel();
@@ -1157,7 +1157,7 @@ function attachProfileListeners(panel: HTMLElement) {
     const { id, ownerKey } = store.get().profile;
     if (id) {
       encodeAvatarToWebpBase64(dataUrl)
-        .then((webp) => webp && ONLINE_ENABLED && emuApi.coordinator.uploadAvatar(id, ownerKey || id, webp).catch(() => {}))
+        .then((webp) => webp && EMUFII_ONLINE_ENABLED && emuApi.coordinator.uploadAvatar(id, ownerKey || id, webp).catch(() => {}))
         .catch(() => {});
     }
     renderFloatingPanel();
@@ -1167,7 +1167,7 @@ function attachProfileListeners(panel: HTMLElement) {
     sfx.play('click');
     await emuApi.config.updateProfile({ avatarDataUrl: null });
     const { id, ownerKey } = store.get().profile;
-    if (id && ONLINE_ENABLED) emuApi.coordinator.deleteAvatar(id, ownerKey || id).catch(() => {});
+    if (id && EMUFII_ONLINE_ENABLED) emuApi.coordinator.deleteAvatar(id, ownerKey || id).catch(() => {});
     store.set({ profile: { ...store.get().profile, avatarDataUrl: null } });
     renderFloatingPanel();
   });

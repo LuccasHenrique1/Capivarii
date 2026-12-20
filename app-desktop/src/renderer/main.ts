@@ -36,7 +36,7 @@ import { renderGameScreen } from './js/screens/GameScreen.js';
 import { renderPanelPage } from './js/screens/PanelPages.js';
 import { openContextMenuAt } from './js/contextMenu.js';
 import { t, tCount, gamesLabel, applyStaticTranslations } from './js/i18n.js';
-import { ONLINE_ENABLED } from '../shared/online.js';
+import { EMUFII_ONLINE_ENABLED } from '../shared/online.js';
 
 const emuApi = (window as any).emufii;
 
@@ -352,8 +352,8 @@ async function bootstrap() {
 
   loadMetadataAndScan();
 
-  // Etapa 1: nothing below talks to the network while ONLINE_ENABLED is false (see src/shared/online.ts).
-  if (ONLINE_ENABLED) {
+  // Etapa 1: nothing below talks to the network while EMUFII_ONLINE_ENABLED is false (see src/shared/online.ts).
+  if (EMUFII_ONLINE_ENABLED) {
     startOnlineServices(config);
   } else {
     document.getElementById('vpsLamp')?.classList.remove('active');
@@ -512,12 +512,12 @@ function updateRail(state: AppState) {
     }
   }
 
-  if (dotEl) dotEl.className = `user-status-dot ${ONLINE_ENABLED ? getPresence() : 'idle'}`;
+  if (dotEl) dotEl.className = `user-status-dot ${EMUFII_ONLINE_ENABLED ? getPresence() : 'idle'}`;
 
   if (subtitleEl) {
     const friendsList = state.settings.friends || [];
     const onlineCount = friendsList.filter((code) => !!state.friendStatuses?.present?.[code]).length;
-    subtitleEl.textContent = !ONLINE_ENABLED
+    subtitleEl.textContent = !EMUFII_ONLINE_ENABLED
       ? t('presence_local')
       : getPresence() === 'offline'
       ? t('presence_invisible')
@@ -548,7 +548,7 @@ function updateRail(state: AppState) {
     const friends = state.settings.friends || [];
     const online = friends.filter((code) => !!state.friendStatuses?.present?.[code]).length;
     const pending = (state.settings.pendingFriendRequests || []).length + (state.settings.pendingSessionInvites || []).length;
-    friendsBadge.textContent = !ONLINE_ENABLED ? '' : pending ? String(pending) : online ? `${online} on` : '';
+    friendsBadge.textContent = !EMUFII_ONLINE_ENABLED ? '' : pending ? String(pending) : online ? `${online} on` : '';
     friendsBadge.classList.toggle('alert', pending > 0);
   }
 
@@ -675,7 +675,7 @@ async function checkCoordinatorStatus() {
   const lamp = document.getElementById('vpsLamp');
   const chip = document.getElementById('vpsStatusChip');
   const text = document.getElementById('vpsText');
-  if (!ONLINE_ENABLED) return;
+  if (!EMUFII_ONLINE_ENABLED) return;
   const region = REGION_NAMES[localStorage.getItem('emufii_server_region') || 'auto'] || REGION_NAMES.auto;
   let online = false;
   let present = 0;

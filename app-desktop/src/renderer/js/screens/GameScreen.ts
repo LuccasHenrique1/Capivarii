@@ -5,7 +5,7 @@ import { openContextMenuAt } from '../contextMenu.js';
 import { openFloatingPanel } from '../components/FloatingPanel.js';
 import { launchOnline, startHostSession, playLocal } from '../components/FactSheet.js';
 import { t, getActiveLanguage } from '../i18n.js';
-import { ONLINE_ENABLED } from '../../../shared/online.js';
+import { EMUFII_ONLINE_ENABLED } from '../../../shared/online.js';
 import {
   paletteFor,
   romTitle,
@@ -99,7 +99,7 @@ export function renderGameScreen(container: HTMLElement) {
   const note = compat?.note || rom.compatNote || '';
   const [c1, c2] = paletteFor(rom.displayName);
 
-  const onlineCard = ONLINE_ENABLED
+  const onlineCard = EMUFII_ONLINE_ENABLED
     ? `<div class="game-compat ${esc(rating)}">
          <strong>${compatLabel}</strong>
          <p>${esc(note || (rating === 'broken' ? t('compat_broken_note') : rating === 'partial' ? t('compat_partial_note') : t('compat_perfect_note')))}</p>
@@ -125,7 +125,7 @@ export function renderGameScreen(container: HTMLElement) {
             <div class="hero-eyebrow">${esc(getConsoleFriendlyName(consoleOf(rom)))}</div>
             <h1 class="game-title">${esc(romTitle(rom))}</h1>
             <div class="hero-meta">
-              ${ONLINE_ENABLED ? `<span class="hero-compat ${esc(rating)}">${compatLabel}</span>` : ''}
+              ${EMUFII_ONLINE_ENABLED ? `<span class="hero-compat ${esc(rating)}">${compatLabel}</span>` : ''}
               ${rom.titleId ? `<span>${esc(rom.titleId)}</span>` : ''}
               <span>${formatSize(rom.fileSizeBytes)}</span>
             </div>
@@ -134,7 +134,7 @@ export function renderGameScreen(container: HTMLElement) {
       </section>
 
       <div class="game-content">
-        ${ONLINE_ENABLED ? renderSessionPlayBar(hasModes) : renderLocalPlayBar()}
+        ${EMUFII_ONLINE_ENABLED ? renderSessionPlayBar(hasModes) : renderLocalPlayBar()}
 
         <div class="game-columns">
           <section class="page-card">
@@ -175,7 +175,7 @@ export function renderGameScreen(container: HTMLElement) {
 
   const q = <T extends HTMLElement>(sel: string) => container.querySelector<T>(sel);
 
-  if (ONLINE_ENABLED) {
+  if (EMUFII_ONLINE_ENABLED) {
     const label = q('#gamePlayLabel')!;
     const hint = q('#gamePlayHint')!;
     const privacy = q('#gamePrivacyRow')!;
@@ -216,7 +216,7 @@ export function renderGameScreen(container: HTMLElement) {
 
   q('#btnGamePlay')?.addEventListener('click', () => {
     sfx.play('confirm');
-    if (!ONLINE_ENABLED) playLocal(rom);
+    if (!EMUFII_ONLINE_ENABLED) playLocal(rom);
     else if (mode === 'online') launchOnline(rom);
     else startHostSession(rom, isPrivate);
   });

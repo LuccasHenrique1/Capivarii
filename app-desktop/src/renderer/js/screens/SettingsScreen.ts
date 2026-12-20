@@ -7,7 +7,7 @@ import { resolveTheme } from '../theme.js';
 import { ensureEmulator } from '../components/EmulatorDownloadModal.js';
 import { openUpdateModal } from '../components/UpdateModal.js';
 import { openModal } from '../dialogs.js';
-import { ONLINE_ENABLED } from '../../../shared/online.js';
+import { EMUFII_ONLINE_ENABLED } from '../../../shared/online.js';
 import pkg from '../../../../package.json' with { type: 'json' };
 
 const APP_VERSION: string = (pkg as any).version || '0.1.0';
@@ -353,11 +353,11 @@ function renderGeneralPage(state: any): string {
         </div>
       </div>
     </div>
-    ${ONLINE_ENABLED ? renderOnlineSettings(state) : renderOnlineSoonSection()}
+    ${EMUFII_ONLINE_ENABLED ? renderOnlineSettings(state) : renderOnlineSoonSection()}
   `;
 }
 
-// Emufii coordinator / WireGuard settings. Kept for etapa 2; hidden while ONLINE_ENABLED is false.
+// Emufii coordinator / WireGuard settings. Kept for etapa 2; hidden while EMUFII_ONLINE_ENABLED is false.
 function renderOnlineSettings(state: any): string {
   return `
     <div class="settings-section-header">${t('online_section')}</div>
@@ -905,7 +905,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
         badge.style.color = '#ef4444';
       }
     };
-    if (ONLINE_ENABLED) checkHealth();
+    if (EMUFII_ONLINE_ENABLED) checkHealth();
   } else if (view === 'library') {
     // Select Target Directory
     container.querySelectorAll('.btnSelectTargetDir').forEach((el) => {
