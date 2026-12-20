@@ -418,42 +418,41 @@ export function getLibretroFallbackUrl(consoleType: ConsoleType, filename: strin
   return `https://raw.githubusercontent.com/libretro-thumbnails/${repo}/master/Named_Boxarts/${encodeURIComponent(clean + ' (USA)')}.png`;
 }
 
-/**
- * Returns official GameTDB high-resolution cover art for Nintendo consoles (Wii, GameCube, DS, 3DS).
- */
-export function getGameTdbUrl(consoleType: ConsoleType, titleId?: string | null): string | null {
-  if (!titleId || titleId.length < 4) return null;
-  const cleanId = titleId.toUpperCase().trim();
-  const regionCode = cleanId[3];
-  let region = 'US';
-  if (regionCode === 'P') region = 'EN';
-  else if (regionCode === 'J') region = 'JA';
-  else if (regionCode === 'K') region = 'KO';
-  else if (regionCode === 'E') region = 'US';
+// GameTDB layout, as the Android 3.0 app uses it: DS and 3DS fronts are JPEGs under
+// <console>/coverHQ (or cover) keyed by the 4-character game code; GameCube and Wii fronts are
+// PNGs under wii/cover keyed by the 6-character disc ID (GameCube has no folder of its own).
+const GAMETDB_COUNTRIES: Record<string, string> = {
+  E: 'US', P: 'EN', J: 'JA', K: 'KO', F: 'FR', D: 'DE', S: 'ES', I: 'IT', H: 'NL', U: 'AU',
+};
 
-  const slugMap: Record<string, string> = {
-    Wii: 'wii',
-    GameCube: 'gamecube',
-    DS: 'ds',
-    '3DS': '3ds',
-  };
-  const slug = slugMap[consoleType];
-  if (!slug) return null;
-  return `https://art.gametdb.com/${slug}/cover/${region}/${cleanId}.png`;
+function gameTdbCode(consoleType: ConsoleType, id?: string | null): string | null {
+  const clean = (id || '').toUpperCase().trim();
+  if (consoleType === 'DS' || consoleType === '3DS') {
+    if (/^[A-Z0-9]{4}$/.test(clean)) return clean;
+    const m = clean.match(/^(?:NTR|NDS|TWL|CTR|KTR)-(?:[A-Z]-)?([A-Z0-9]{4})/);
+    return m ? m[1] : null;
+  }
+  if (consoleType === 'Wii' || consoleType === 'GameCube') return /^[A-Z0-9]{6}$/.test(clean) ? clean : null;
+  return null;
 }
 
-export function getGameTdbFallbackUrl(consoleType: ConsoleType, titleId?: string | null): string | null {
-  if (!titleId || titleId.length < 4) return null;
-  const cleanId = titleId.toUpperCase().trim();
-  const regionCode = cleanId[3];
-  const fallbackRegion = regionCode === 'P' ? 'US' : 'EN';
-  const slugMap: Record<string, string> = {
-    Wii: 'wii',
-    GameCube: 'gamecube',
-    DS: 'ds',
-    '3DS': '3ds',
-  };
-  const slug = slugMap[consoleType];
-  if (!slug) return null;
-  return `https://art.gametdb.com/${slug}/cover/${fallbackRegion}/${cleanId}.png`;
+function gameTdbCover(consoleType: ConsoleType, id: string | null | undefined, folderFor: (handheld: boolean) => string, swapRegion: boolean): string | null {
+  const code = gameTdbCode(consoleType, id);
+  if (!code) return null;
+  let region = GAMETDB_COUNTRIES[code[3]] || 'US';
+  if (swapRegion) region = region === 'EN' ? 'US' : 'EN';
+  const handheld = consoleType === 'DS' || consoleType === '3DS';
+  const platform = handheld ? (consoleType === 'DS' ? 'ds' : '3ds') : 'wii';
+  const ext = handheld ? 'jpg' : 'png';
+  return `https://art.gametdb.com/${platform}/${folderFor(handheld)}/${region}/${code}.${ext}`;
+}
+
+/** Official GameTDB box front (HQ for handhelds) for DS, 3DS, GameCube and Wii. */
+export function getGameTdbUrl(consoleType: ConsoleType, id?: string | null): string | null {
+  return gameTdbCover(consoleType, id, (handheld) => (handheld ? 'coverHQ' : 'cover'), false);
+}
+
+/** Second try: the smaller handheld scan, or the other English-language region for discs. */
+export function getGameTdbFallbackUrl(consoleType: ConsoleType, id?: string | null): string | null {
+  return gameTdbCover(consoleType, id, () => 'cover', consoleType === 'Wii' || consoleType === 'GameCube');
 }

@@ -211,7 +211,12 @@ export async function scanFile(filePath: string): Promise<RomItem | null> {
 
     const isGba = ext.toLowerCase() === '.gba' || ext.toLowerCase() === '.agb';
 
-    // 2. Check embedded ROM icon (3DS SMDH, NDS Banner, PSP ISO)
+    // 2. Official box art from GameTDB (DS, 3DS, GameCube, Wii). The 3D shelf needs a real
+    //    front cover; the tiny embedded icon only stands in when GameTDB has nothing or we're offline.
+    const tdbId = identity.productCode || identity.titleId;
+    const tdbUrl = !artworkUrl && !isGba ? getGameTdbUrl(consoleType, tdbId) : null;
+
+    // 3. Check embedded ROM icon (3DS SMDH, NDS Banner, PSP ISO)
     if (!artworkUrl) {
       try {
         const { app } = await import('electron');
@@ -224,10 +229,9 @@ export async function scanFile(filePath: string): Promise<RomItem | null> {
       }
     }
 
-    // 3. For consoles supported by GameTDB (Wii, GameCube, 3DS, and native NDS), fetch official cover art
-    if (!artworkUrl && identity.titleId && !isGba && consoleType !== 'PSP' && consoleType !== 'PS2') {
-      artworkUrl = getGameTdbUrl(consoleType, identity.titleId);
-      fallbackArtworkUrl = getGameTdbFallbackUrl(consoleType, identity.titleId) || getLibretroBoxartUrl(consoleType, fileName);
+    if (tdbUrl) {
+      fallbackArtworkUrl = artworkUrl || getGameTdbFallbackUrl(consoleType, tdbId);
+      artworkUrl = tdbUrl;
     }
 
     // 4. Libretro Thumbnails URL (for GBA, PSP, PS2, or if GameTDB is unlisted)
