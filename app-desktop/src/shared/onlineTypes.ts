@@ -167,7 +167,7 @@ export interface OnlineView {
   friends: FriendView[];
   room: MyRoomView | null;
   credential: CredentialView;
-  /** Dev builds only: a fake friend is injected (CAPIVARII_FAKE_PEER=1). Always false in release builds. */
+  /** Dev builds only: a fake friend is injected. Always false in release builds. */
   fakePeer: boolean;
   /** The Windows Firewall may ask about Capivarii the first time the presence server listens. */
   firewallNoticePending: boolean;
