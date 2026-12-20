@@ -104,9 +104,10 @@ export class EmulatorDownloader {
   static getBaseDir(): string {
     if (os.platform() === 'win32') {
       const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-      return path.join(localApp, 'Emufii', 'emulators');
+      // Capivarii keeps its own managed emulators, apart from an Emufii install.
+      return path.join(localApp, 'Capivarii', 'emulators');
     }
-    return path.join(os.homedir(), '.config', 'emufii', 'emulators');
+    return path.join(os.homedir(), '.config', 'capivarii', 'emulators');
   }
 
   private static findBinaryInDir(dir: string, candidateNames: string[], maxDepth = 3): string | null {
