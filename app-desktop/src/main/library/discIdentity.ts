@@ -173,6 +173,33 @@ function readPs2IdentityFromIso(fd: number, pvd: Buffer): { serial: string; elfC
 /**
  * Extract identity and console type from disc/ROM files.
  */
+/** Title ID of an NSP from its ticket name in the PFS0 file table, or null. Reads at most 64 KB. */
+function readNspTitleId(fd: number): string | null {
+  try {
+    const head = Buffer.alloc(16);
+    if (fs.readSync(fd, head, 0, 16, 0) !== 16 || head.toString('ascii', 0, 4) !== 'PFS0') return null;
+    const count = head.readUInt32LE(4);
+    const stringsSize = head.readUInt32LE(8);
+    const tableSize = 16 + count * 24 + stringsSize;
+    if (count === 0 || count > 1000 || tableSize > 65536) return null;
+    const table = Buffer.alloc(tableSize);
+    if (fs.readSync(fd, table, 0, tableSize, 0) !== tableSize) return null;
+    const stringsStart = 16 + count * 24;
+    for (let i = 0; i < count; i++) {
+      const nameOffset = table.readUInt32LE(16 + i * 24 + 16);
+      const start = stringsStart + nameOffset;
+      if (start >= tableSize) continue;
+      const end = table.indexOf(0, start);
+      const name = table.toString('ascii', start, end < 0 ? tableSize : end);
+      const match = name.match(/^([0-9a-fA-F]{16})0{14}[0-9a-fA-F]{2}\.tik$/);
+      if (match) return match[1].toUpperCase();
+    }
+  } catch {
+    // Not a readable PFS0.
+  }
+  return null;
+}
+
 export async function identifyRom(filePath: string, ext: string): Promise<RomIdentity> {
   const cleanExt = ext.toLowerCase().replace(/^\./, '');
   const result: RomIdentity = {};
@@ -332,6 +359,14 @@ export async function identifyRom(filePath: string, ext: string): Promise<RomIde
         const id = titleIdMatch[1].toUpperCase();
         result.titleId = id;
         result.productCode = id;
+      } else if (cleanExt === 'nsp') {
+        // Many dumps carry no ID in the file name. An NSP is a PFS0 archive whose ticket is named after
+        // the rights ID: <16-hex title ID><14 zeros><2-hex key generation>.tik. Read only the file table.
+        const id = readNspTitleId(fd);
+        if (id) {
+          result.titleId = id;
+          result.productCode = id;
+        }
       }
     }
 
