@@ -60,12 +60,6 @@ const en: Record<string, string> = {
   friend_online: '{count} friend online',
   friends_online_of: '0 of {total} friends online',
   server_name: 'Capivarii online',
-  online_soon: 'Online coming soon',
-  online_soon_short: 'Coming soon',
-  online_soon_title: 'Online play is coming soon',
-  online_soon_body: 'Capivarii will get its own online play (Tailscale) in the next update. For now, every game launches locally on this PC.',
-  online_soon_tooltip: 'Online play arrives in the next Capivarii update',
-  online_soon_hint: 'Sessions, friend codes and invites will work again once Capivarii online is ready.',
 
   // Drop overlay & library toasts
   drop_title: 'Drop to add to your library',
@@ -159,9 +153,9 @@ const en: Record<string, string> = {
 
   // Panel pages (Sessions / Friends)
   page_sessions_title: 'Sessions',
-  page_sessions_sub: 'Join a friend with their code, or hop into an open room.',
+  page_sessions_sub: "Your room and your friends' open rooms.",
   page_friends_title: 'Friends',
-  page_friends_sub: 'See who is online and what they are playing.',
+  page_friends_sub: 'Who is in your Tailscale network and what they are playing.',
   back_to_session: 'Back to {code}',
   back_to_your_game: 'your game',
 
@@ -199,8 +193,6 @@ const en: Record<string, string> = {
   friend_alerts: 'Friend online alerts',
   friend_alerts_sub: 'Desktop notifications when friends come online or host rooms',
   online_section: 'Online',
-  online_status: 'Online play',
-  online_status_sub: 'Sessions with friends arrive in the next update (Tailscale).',
   coordinator_url: 'Coordinator URL',
   coordinator_url_sub: 'Master server for room discovery and address exchange',
   server_health: 'Server status',
@@ -389,12 +381,6 @@ const ptBR: Record<string, string> = {
   friend_online: '{count} amigo online',
   friends_online_of: '0 de {total} amigos online',
   server_name: 'Capivarii online',
-  online_soon: 'Online chega em breve',
-  online_soon_short: 'Em breve',
-  online_soon_title: 'O online chega em breve',
-  online_soon_body: 'O Capivarii vai ganhar o próprio modo online (com Tailscale) na próxima atualização. Por enquanto, todos os jogos abrem localmente neste PC.',
-  online_soon_tooltip: 'O modo online chega na próxima atualização do Capivarii',
-  online_soon_hint: 'Sessões, códigos de amigo e convites voltam a funcionar quando o online do Capivarii estiver pronto.',
 
   // Drop overlay & library toasts
   drop_title: 'Solte para adicionar à biblioteca',
@@ -488,9 +474,9 @@ const ptBR: Record<string, string> = {
 
   // Panel pages (Sessions / Friends)
   page_sessions_title: 'Sessões',
-  page_sessions_sub: 'Entre na sala de um amigo com o código ou numa sala aberta.',
+  page_sessions_sub: 'Sua sala e as salas abertas dos seus amigos.',
   page_friends_title: 'Amigos',
-  page_friends_sub: 'Veja quem está online e o que está jogando.',
+  page_friends_sub: 'Quem está na sua rede do Tailscale e o que está jogando.',
   back_to_session: 'Voltar para {code}',
   back_to_your_game: 'seu jogo',
 
@@ -528,8 +514,6 @@ const ptBR: Record<string, string> = {
   friend_alerts: 'Avisos de amigos online',
   friend_alerts_sub: 'Notificações quando amigos ficam online ou criam salas',
   online_section: 'Online',
-  online_status: 'Jogo online',
-  online_status_sub: 'As sessões com amigos chegam na próxima atualização (Tailscale).',
   coordinator_url: 'URL do coordenador',
   coordinator_url_sub: 'Servidor que encontra salas e troca endereços',
   server_health: 'Status do servidor',
@@ -667,6 +651,12 @@ const ptBR: Record<string, string> = {
 };
 
 const translations: Record<LanguageCode, Record<string, string>> = { 'pt-BR': ptBR, en };
+
+/** Lets a feature keep its strings in its own file (js/online/onlineStrings.ts). */
+export function registerTranslations(extra: Record<LanguageCode, Record<string, string>>) {
+  Object.assign(ptBR, extra['pt-BR']);
+  Object.assign(en, extra.en);
+}
 
 export function getActiveLanguage(): LanguageCode {
   return store.get().settings?.language === 'en' ? 'en' : 'pt-BR';
