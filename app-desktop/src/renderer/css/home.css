@@ -325,7 +325,12 @@ body[data-screen='home'] .app-rail {
   color: var(--bg-floor);
   font: 800 11px/1 var(--font-family);
   padding: 0 6px;
-  margin: 0 0 0 10px;
+  margin: 0 6px 0 14px;
+}
+.box-hints > span,
+.home-hints > span {
+  display: flex;
+  align-items: center;
 }
 
 /* ---------- box overlay ---------- */
@@ -333,8 +338,9 @@ body[data-screen='home'] .app-rail {
   position: fixed;
   inset: 0;
   z-index: 900;
-  background: color-mix(in srgb, var(--bg-floor) 40%, #000 60%);
-  backdrop-filter: blur(10px);
+  /* Translucent, so the Home shows through blurred (the prototype's colour was opaque). */
+  background: rgba(8, 9, 10, 0.66);
+  backdrop-filter: blur(14px) saturate(0.9);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -414,7 +420,7 @@ body[data-screen='home'] .app-rail {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 142px;
+  bottom: 172px;
   display: flex;
   justify-content: center;
   gap: 10px;
@@ -715,4 +721,9 @@ body.reduce-motion .box-overlay,
 body.reduce-motion .info-sheet {
   transition-duration: 0.01ms !important;
   animation: none !important;
+}
+
+/* Settings › Aparência: the volume slider in the accent colour. */
+#rngSfxVolume {
+  accent-color: var(--home-acc);
 }

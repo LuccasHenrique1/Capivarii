@@ -214,7 +214,7 @@ async function insert(mode: Mode) {
   const rom = current;
   const my = seq;
   // Hosting and joining need Tailscale: without it, the etapa-2 dialog explains what is missing.
-  if (mode !== 'solo' && !connected(getOnline())) {
+  if (mode === 'host' && !connected(getOnline())) {
     await closeBox();
     openHostDialog(rom as any);
     return;
@@ -294,7 +294,7 @@ async function launch(rom: RomItem, mode: Mode, fromBox: boolean) {
   preloadBox();
   if (!fromBox) {
     if (mode === 'solo' && !(await ensureEmulator(rom.console))) return;
-    if (mode !== 'solo' && !connected(getOnline())) {
+    if (mode === 'host' && !connected(getOnline())) {
       openHostDialog(rom as any);
       return;
     }
