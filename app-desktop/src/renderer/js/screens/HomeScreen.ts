@@ -165,12 +165,18 @@ export function renderHomeScreen(container: HTMLElement): () => void {
     cleanups.push(() => shelf.dispose());
   }
 
-  const render = (sound = false) => {
+  let shift = 0;
+  /** `byMouse`: the row only slides when the clicked game is cut off, so a second click finds it under the pointer. */
+  const render = (sound = false, byMouse = false) => {
     tiles.forEach((tile, i) => tile.classList.toggle('sel', zone === 'shelf' && i === selected));
     dockBtns.forEach((b, i) => b.classList.toggle('sel', zone === 'dock' && i === dockSel));
     if (shelfEl && track && tiles[selected]) {
       const tile = tiles[selected];
-      const shift = Math.max(0, Math.min(tile.offsetLeft - shelfEl.clientWidth * 0.22, track.scrollWidth - shelfEl.clientWidth + 56));
+      const left = tile.offsetLeft - shift;
+      const visible = left >= 0 && left + tile.offsetWidth <= shelfEl.clientWidth - 56;
+      if (!byMouse || !visible) {
+        shift = Math.max(0, Math.min(tile.offsetLeft - shelfEl.clientWidth * 0.22, track.scrollWidth - shelfEl.clientWidth + 56));
+      }
       track.style.transform = `translateX(${-shift}px)`;
       const title = q('#homeTitle');
       if (title) {
@@ -275,7 +281,7 @@ export function renderHomeScreen(container: HTMLElement): () => void {
       else {
         zone = 'shelf';
         selected = i;
-        render(true);
+        render(true, true);
       }
     });
     tile.addEventListener('contextmenu', (e) => {
