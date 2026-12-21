@@ -22,7 +22,7 @@ export function renderSplashScreen(container: HTMLElement) {
     hasAdvanced = true;
     sfx.play('confirm');
     // The splash is not a place to come back to.
-    store.set({ currentScreen: 'library', screenHistory: [] });
+    store.set({ currentScreen: 'home', screenHistory: [] });
   };
 
   const autoTimer = setTimeout(advance, 1500);

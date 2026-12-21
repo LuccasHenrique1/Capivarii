@@ -10,6 +10,7 @@ import { promptText } from '../dialogs.js';
 import { toast } from '../toast.js';
 import type { RomItem } from '../../../main/library/scanner.js';
 import { hasCase, caseAspect, shelfItemFor, createShelf, createSingleCase } from '../shelf3d.js';
+import { openInfo } from '../home/infoSheet.js';
 
 type Layout = 'grid' | 'carousel' | 'list';
 type ConsoleGroup = { console: string; roms: RomItem[] };
@@ -58,14 +59,14 @@ export function getConsoleFriendlyName(consoleType: string): string {
 }
 
 export const EMUFII_PALETTE: [string, string][] = [
-  ['#3FCFC0', '#0E9C8F'],
+  ['#E3A15F', '#C9813F'],
   ['#EE6FA3', '#C24B7E'],
   ['#6B72E0', '#8E93EC'],
   ['#1FA98B', '#0A4A44'],
   ['#C98A12', '#5A1D3E'],
   ['#5A8FD8', '#6B72E0'],
   ['#F793BC', '#5A1D3E'],
-  ['#5CE0D2', '#0A4A44'],
+  ['#58B8EF', '#2F8FD6'],
   ['#8E93EC', '#5A1D3E'],
   ['#C24B7E', '#0A4A44'],
   ['#0E9C8F', '#5A1D3E'],
@@ -118,7 +119,7 @@ function setLibrarySort(sort: AppState['settings']['librarySort']) {
   store.set({ settings: { ...settings, librarySort: sort } });
 }
 
-function visibleRoms(state: AppState): RomItem[] {
+export function visibleRoms(state: AppState): RomItem[] {
   const { settings } = state;
   return state.roms.filter((r) => {
     if (settings.hiddenRoms.includes(r.id) || isNoise(r)) return false;
@@ -704,7 +705,9 @@ export function renderLibraryScreen(container: HTMLElement) {
     const rom = romById(el?.dataset.romId);
     if (!rom) return;
     e.preventDefault();
-    openContextMenu(e.clientX, e.clientY, romMenu(rom));
+    // Etapa 3: right click shows the Information sheet; Shift + right click keeps the quick menu.
+    if (e.shiftKey) openContextMenu(e.clientX, e.clientY, romMenu(rom));
+    else openInfo(rom);
   });
 
   on(viewport, 'keydown', (e: KeyboardEvent) => {
@@ -712,7 +715,10 @@ export function renderLibraryScreen(container: HTMLElement) {
     if (!el) return;
     const rom = romById(el.dataset.romId);
     if (!rom) return;
-    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+    if (e.key === '+' || e.key === '=' || e.key === 'i') {
+      e.preventDefault();
+      openInfo(rom);
+    } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
       e.preventDefault();
       openContextMenuAt(el, romMenu(rom));
     } else if (e.key === 'F2') {
