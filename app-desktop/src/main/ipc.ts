@@ -682,6 +682,7 @@ export function setupIpc(
       appResourceDir: appRes,
     });
     if (result.success) {
+      if (typeof options?.romPath === 'string') storage.recordPlayed(options.romPath);
       const fallbackTitle = options?.romPath ? path.basename(String(options.romPath), path.extname(String(options.romPath))) : '';
       onlineService?.setActivity('playing', {
         title: String(options?.romTitle || fallbackTitle).slice(0, 120),

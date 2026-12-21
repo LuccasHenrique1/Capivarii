@@ -498,6 +498,7 @@ export class OnlineService {
     opts.customExecutable = cfg.settings.customEmulatorPaths?.[consoleName] || null;
     const res = await EmulatorManager.launchGame(consoleName, opts);
     if (!res.success) throw new OnlineFailure('launch-failed', res.message.replace(/[A-Za-z]:\\[^\s]+/g, '…'));
+    if (typeof opts.romPath === 'string') this.storage.recordPlayed(opts.romPath);
   }
 
   async host(req: HostRequest): Promise<OnlineResult<{ room: MyRoomView }>> {
