@@ -5,6 +5,8 @@ import type { FriendView } from '../../shared/onlineTypes.js';
 
 export const FAKE_PEER_MARKER = 'capivarii-fake-peer-dev-only';
 export const FAKE_GUEST_NAME = 'Capivara de Teste';
+/** Stand-in "my Tailscale IP" so a dev build can show the host screens without Tailscale. */
+export const FAKE_SELF_IP = '100.101.102.100';
 
 export function fakeFriends(now: number): FriendView[] {
   const game = { title: 'Mario Kart 8 Deluxe', console: 'Switch', titleId: '0100152000022000' };

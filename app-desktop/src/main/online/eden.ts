@@ -104,7 +104,11 @@ export function writeEdenMultiplayer(configPath: string, prefill: EdenMultiplaye
     'Multiplayer\\ip': prefill.ip,
     'Multiplayer\\port': String(prefill.port),
   };
-  if (prefill.roomName) values['Multiplayer\\room_name'] = prefill.roomName;
+  if (prefill.roomName) {
+    values['Multiplayer\\room_name'] = prefill.roomName;
+    // 1 = "Unlisted" in Eden's Create Room dialog: the room lives on the tailnet, never in a public lobby.
+    values['Multiplayer\\host_type'] = '1';
+  }
   if (prefill.roomPort) values['Multiplayer\\room_port'] = String(prefill.roomPort);
   if (prefill.maxPlayers) values['Multiplayer\\max_player'] = String(prefill.maxPlayers);
   values['Multiplayer\\room_nickname'] = prefill.nickname;

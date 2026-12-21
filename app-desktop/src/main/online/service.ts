@@ -506,7 +506,9 @@ export class OnlineService {
       if (!support) throw new OnlineFailure('console-unsupported');
       if (req.mode === 'sala' && !support.sala) throw new OnlineFailure('sala-unsupported');
       if (!fs.existsSync(req.romPath)) throw new OnlineFailure('rom-missing');
-      const selfIp = this.ts.stage === 'connected' ? this.ts.selfIp : null;
+      let selfIp = this.ts.stage === 'connected' ? this.ts.selfIp : null;
+      // Dev builds with the fake peer only: host on a stand-in IP so the host screens can be checked without Tailscale.
+      if (!selfIp && __CAPIVARII_DEV__ && this.fake) selfIp = this.fake.FAKE_SELF_IP;
       if (!selfIp) throw new OnlineFailure('not-connected');
       await this.leave();
 
@@ -540,6 +542,7 @@ export class OnlineService {
         if (!eden || !isEdenExe(eden)) throw new OnlineFailure('eden-not-found');
         if (await isProcessRunning(path.basename(eden))) throw new OnlineFailure('eden-open');
         const roomName = `Capivarii - ${nick}`;
+        let guiRoom = false;
         try {
           await this.roomServer.start(eden, {
             bindIp: selfIp,
@@ -555,6 +558,7 @@ export class OnlineService {
         } catch (err: any) {
           if (String(err?.message).startsWith('ROOM_EXITED')) throw new OnlineFailure('room-start-failed', String(err.message).split(':').slice(2).join(':'));
           // This Eden build has no dedicated room server: the host creates the room inside Eden instead.
+          guiRoom = true;
           room.steps.push({
             key: 'step_eden_create_room',
             copy: [
@@ -564,12 +568,17 @@ export class OnlineService {
           });
         }
         writeEdenMultiplayer(edenConfigPath(eden), { nickname: nick, ip: selfIp, port, roomName, roomPort: port, maxPlayers: room.max });
-        room.automatic.push({ key: 'auto_eden_prefilled', params: { ip: selfIp, port, nick } });
-        const useCli = !!(this.storage.getConfig().settings as any).edenCliJoin && !!EmulatorManager.findEdenCli(eden);
+        room.automatic.push(
+          guiRoom
+            ? { key: 'auto_eden_room_prefilled', params: { name: roomName, port } }
+            : { key: 'auto_eden_prefilled', params: { ip: selfIp, port, nick } },
+        );
+        // With the room made inside Eden's own window there is nothing for eden-cli to join, and the host is in it already.
+        const useCli = !guiRoom && !!(this.storage.getConfig().settings as any).edenCliJoin && !!EmulatorManager.findEdenCli(eden);
         await this.launch('Switch', this.launchOptions(req, { isHost: true, localOnly: true, edenCliJoin: useCli ? `${nick}@${selfIp}:${port}` : null }));
         room.launchedEmulator = true;
         room.automatic.push({ key: useCli ? 'auto_eden_cli_join' : 'auto_game_launched', params: { title: game.title } });
-        if (!useCli) {
+        if (!useCli && !guiRoom) {
           room.steps.push({
             key: 'step_eden_direct_connect_host',
             copy: [
