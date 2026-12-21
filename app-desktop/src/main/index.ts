@@ -96,7 +96,7 @@ function createWindow() {
     minHeight: 600,
     frame: isMac ? true : false,
     titleBarStyle: isMac ? 'hiddenInset' : undefined,
-    backgroundColor: '#120F1D',
+    backgroundColor: '#0E0F11',
     icon: getAppIconPath(),
     show: false,
     webPreferences: {

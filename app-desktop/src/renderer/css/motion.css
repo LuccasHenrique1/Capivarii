@@ -191,7 +191,7 @@ dialog[data-closing]::backdrop {
   }
   50% {
     transform: scale(1.035);
-    filter: drop-shadow(0 20px 36px rgba(63, 207, 192, 0.35));
+    filter: drop-shadow(0 20px 36px rgba(227, 161, 95, 0.35));
   }
 }
 
@@ -212,11 +212,11 @@ dialog[data-closing]::backdrop {
   animation: pip-charge 1.4s infinite ease-in-out alternate;
 }
 
-.signal-pip:nth-child(1) { --pip-color: #EE6FA3; animation-delay: 0s; }
-.signal-pip:nth-child(2) { --pip-color: #CA72BD; animation-delay: 0.28s; }
-.signal-pip:nth-child(3) { --pip-color: #A379D5; animation-delay: 0.56s; }
-.signal-pip:nth-child(4) { --pip-color: #6EB2CD; animation-delay: 0.84s; }
-.signal-pip:nth-child(5) { --pip-color: #3FCFC0; animation-delay: 1.12s; }
+.signal-pip:nth-child(1) { --pip-color: #F0B97E; animation-delay: 0s; }
+.signal-pip:nth-child(2) { --pip-color: #E3A15F; animation-delay: 0.28s; }
+.signal-pip:nth-child(3) { --pip-color: #C9A98A; animation-delay: 0.56s; }
+.signal-pip:nth-child(4) { --pip-color: #8DBEDD; animation-delay: 0.84s; }
+.signal-pip:nth-child(5) { --pip-color: #58B8EF; animation-delay: 1.12s; }
 
 @keyframes pip-charge {
   0%, 15% {

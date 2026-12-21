@@ -2,12 +2,12 @@
   /* Default Typography (matching Rounded M+ from app-android) */
   --font-family: 'Rounded Mplus', 'Rounded Mplus 1c', sans-serif;
 
-  /* Accent: Teal (Emufii signature matching TealCuts from app-android) */
-  --accent-bright: #3FCFC0;
-  --accent-deep: #0E9C8F;
-  --accent-ink: #0A4A44;
-  --accent-subtle: rgba(63, 207, 192, 0.20);
-  --accent-dark-bright: #5CE0D2;
+  /* Accent: Capivarii caramel (approved Home prototype, etapa 3) */
+  --accent-bright: #E3A15F;
+  --accent-deep: #C9813F;
+  --accent-ink: #3A2410;
+  --accent-subtle: rgba(227, 161, 95, 0.20);
+  --accent-dark-bright: #E3A15F;
 
   /* Console Badge / Silhouette Accent Colors */
   --color-3ds: #D12229;
@@ -46,47 +46,53 @@
   --spring-tint: 260ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 
-/* Light Theme (matching ShellLight #F1EFEA and PlateLight #FFFFFF from app-android) */
+/* Light Theme (Capivarii palette, etapa 3) */
 body[data-theme="light"],
 body[data-theme="day"] {
-  --bg-floor: #F1EFEA;
-  --bg-floor-low: #E2DFD7;
-  --bg-shelf: #E2DFD7;
-  --bg-inset: #D9D6CE;
-  --plate-bg: rgba(255, 255, 255, 0.90);
-  --plate-bg-low: rgba(247, 245, 241, 0.85);
-  --plate-border: rgba(36, 22, 16, 0.08);
+  --bg-floor: #EBEBEB;
+  --bg-floor-low: #E0E0E0;
+  --bg-shelf: #E0E0E0;
+  --bg-inset: #DADADA;
+  --plate-bg: #FFFFFF;
+  --plate-bg-low: #F4F4F4;
+  --plate-border: rgba(0, 0, 0, 0.10);
   --plate-bevel: rgba(255, 255, 255, 0.9);
-  --ink-primary: #221B26;
-  --ink-secondary: #6E6475;
-  --ink-tertiary: #655B6E;
-  --shadow-spot: 0 16px 40px -12px rgba(36, 22, 16, 0.14);
-  --shadow-ambient: 0 4px 16px rgba(36, 22, 16, 0.06);
-  --shadow-lift: 0 8px 24px rgba(36, 22, 16, 0.10);
-  --header-glass: rgba(241, 239, 234, 0.75);
-  background-color: #F1EFEA;
+  --ink-primary: #2B2B2B;
+  --ink-secondary: #6F6F6F;
+  --ink-tertiary: #6F6F6F;
+  --sky: #2F8FD6;
+  --ok: #2F9E63;
+  --compat-perfect: #2F9E63;
+  --shadow-spot: 0 16px 40px -12px rgba(0, 0, 0, 0.14);
+  --shadow-ambient: 0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-lift: 0 8px 24px rgba(0, 0, 0, 0.10);
+  --header-glass: rgba(235, 235, 235, 0.80);
+  background-color: #EBEBEB;
 }
 
-/* Dark Theme (matching ShellDark #120F1D and PlateDark #272238 from app-android) */
+/* Dark Theme (Capivarii palette, etapa 3; the default) */
 body[data-theme="dark"],
 body[data-theme="night"],
 body:not([data-theme]) {
-  --bg-floor: #120F1D;
-  --bg-floor-low: #090711;
-  --bg-shelf: #090711;
-  --bg-inset: #090711;
-  --plate-bg: rgba(39, 34, 56, 0.75);
-  --plate-bg-low: rgba(28, 25, 41, 0.70);
-  --plate-border: rgba(255, 255, 255, 0.08);
-  --plate-bevel: rgba(255, 255, 255, 0.06);
-  --ink-primary: #F0EAF5;
-  --ink-secondary: #9B93AC;
-  --ink-tertiary: #8C84A0;
-  --shadow-spot: 0 20px 50px -15px rgba(9, 7, 17, 0.60);
-  --shadow-ambient: 0 6px 20px rgba(9, 7, 17, 0.35);
-  --shadow-lift: 0 10px 24px rgba(9, 7, 17, 0.45);
-  --header-glass: rgba(18, 15, 29, 0.75);
-  background-color: #120F1D;
+  --bg-floor: #0E0F11;
+  --bg-floor-low: #090A0B;
+  --bg-shelf: #090A0B;
+  --bg-inset: #090A0B;
+  --plate-bg: #18191C;
+  --plate-bg-low: #212327;
+  --plate-border: rgba(255, 255, 255, 0.07);
+  --plate-bevel: rgba(255, 255, 255, 0.05);
+  --ink-primary: #F3F1EE;
+  --ink-secondary: #9C9A97;
+  --ink-tertiary: #8E8C89;
+  --sky: #58B8EF;
+  --ok: #55C98A;
+  --compat-perfect: #55C98A;
+  --shadow-spot: 0 20px 50px -15px rgba(0, 0, 0, 0.60);
+  --shadow-ambient: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --shadow-lift: 0 10px 24px rgba(0, 0, 0, 0.45);
+  --header-glass: rgba(14, 15, 17, 0.80);
+  background-color: #0E0F11;
 }
 
 /* OLED Theme (ShellOled #000000, PlateOled #16131F) */
@@ -95,24 +101,32 @@ body[data-theme="oled"] {
   --bg-floor-low: #000000;
   --bg-shelf: #000000;
   --bg-inset: #000000;
-  --plate-bg: #16131F;
-  --plate-bg-low: #0F0D17;
+  --plate-bg: #141517;
+  --plate-bg-low: #0C0D0E;
   --plate-border: rgba(255, 255, 255, 0.14);
   --plate-bevel: rgba(255, 255, 255, 0.08);
   --ink-primary: #FFFFFF;
-  --ink-secondary: #9B93AC;
-  --ink-tertiary: #8C84A0;
+  --ink-secondary: #9C9A97;
+  --ink-tertiary: #8E8C89;
+  --sky: #58B8EF;
+  --ok: #55C98A;
+  --compat-perfect: #55C98A;
   --shadow-spot: none;
   --shadow-ambient: none;
   --shadow-lift: 0 0 0 1.5px var(--accent-bright);
   --header-glass: rgba(0, 0, 0, 0.85);
-  background-image:
-    radial-gradient(circle at 5% -5%, rgba(238, 111, 163, 0.08) 0%, transparent 40%),
-    radial-gradient(circle at 95% 105%, rgba(63, 207, 192, 0.09) 0%, transparent 45%);
 }
 
-/* Accent Variations (Matching CoralCuts and color variants) */
-body[data-accent="teal"], body:not([data-accent]) {
+/* Accent Variations. Caramel is Capivarii's own and the default. */
+body[data-accent="caramel"], body:not([data-accent]) {
+  --accent-bright: #E3A15F;
+  --accent-deep: #C9813F;
+  --accent-ink: #3A2410;
+  --accent-subtle: rgba(227, 161, 95, 0.20);
+  --accent-dark-bright: #E3A15F;
+}
+
+body[data-accent="teal"] {
   --accent-bright: #3FCFC0;
   --accent-deep: #0E9C8F;
   --accent-ink: #0A4A44;
@@ -176,9 +190,13 @@ body {
   --accent-dark-bright: var(--accent-bright);
 }
 
-body[data-accent="teal"],
-body:not([data-accent]) {
+body[data-accent="teal"] {
   --accent-dark-bright: #5CE0D2;
+}
+
+body[data-accent="caramel"],
+body:not([data-accent]) {
+  --accent-dark-bright: #E3A15F;
 }
 
 body[data-accent="coral"] {

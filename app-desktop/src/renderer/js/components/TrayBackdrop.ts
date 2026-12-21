@@ -92,17 +92,19 @@ export class TrayBackdrop {
     const isDark = theme === 'night' || theme === 'dark' || !theme;
 
     // Base colors matching Color.kt
-    const top = isOled ? '#000000' : isDark ? '#120F1D' : '#F1EFEA';
-    const bottom = isOled ? '#000000' : isDark ? '#090711' : '#E2DFD7';
+    // Capivarii palette (etapa 3): #0E0F11 dark floor, #EBEBEB light floor.
+    const top = isOled ? '#000000' : isDark ? '#0E0F11' : '#EBEBEB';
+    const bottom = isOled ? '#000000' : isDark ? '#090A0B' : '#E0E0E0';
 
     const fillAlpha = isOled ? 0.07 : isDark ? 0.08 : 0.12;
     const glowAlpha = isOled ? 0.04 : isDark ? 0.05 : 0.07;
 
     // Duotone accent colors
-    const coral = isDark ? { r: 247, g: 147, b: 188 } : { r: 238, g: 111, b: 163 };
-    const coralDeep = { r: 194, g: 75, b: 126 };
-    const teal = isDark ? { r: 92, g: 224, b: 210 } : { r: 63, g: 207, b: 192 };
-    const tealDeep = { r: 14, g: 156, b: 143 };
+    // The two soft shelves: caramel (top left) and sky blue (bottom right).
+    const coral = isDark ? { r: 227, g: 161, b: 95 } : { r: 201, g: 129, b: 63 };
+    const coralDeep = { r: 201, g: 129, b: 63 };
+    const teal = isDark ? { r: 88, g: 184, b: 239 } : { r: 47, g: 143, b: 214 };
+    const tealDeep = { r: 47, g: 143, b: 214 };
 
     // 1. Base vertical gradient
     const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
