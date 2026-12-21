@@ -234,25 +234,42 @@ export class EmulatorDownloader {
       }
     }
 
-    // For .7z: Windows 10/11 built-in bsdtar (tar.exe) supports .7z natively via libarchive
+    // For .7z: the tar.exe of Windows 10 (bsdtar 3.5.2) has no LZMA support and fails on
+    // these archives; only Windows 11's newer tar reads them. So the bundled 7za.exe goes
+    // first (works on both), then tar, then a 7-Zip the user installed.
+    const bundled = this.bundled7za();
+    const sevenZipCandidates = [
+      ...(bundled ? [bundled] : []),
+      path.join(process.env.ProgramFiles || 'C:\\Program Files', '7-Zip', '7z.exe'),
+      path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', '7-Zip', '7z.exe'),
+    ];
+    if (bundled) {
+      try {
+        await execAsync(`"${bundled}" x "${archivePath}" -o"${targetDir}" -y`, { timeout: 180000 });
+        return;
+      } catch {}
+    }
     try {
       await execAsync(`tar -xf "${archivePath}" -C "${targetDir}"`, { timeout: 120000 });
       return;
-    } catch {
-      // Try 7z CLI if installed on PATH or Program Files
-      const sevenZipCandidates = [
-        '7z',
-        path.join(process.env.ProgramFiles || 'C:\\Program Files', '7-Zip', '7z.exe'),
-        path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', '7-Zip', '7z.exe'),
-      ];
-      for (const cmd of sevenZipCandidates) {
-        try {
-          await execAsync(`"${cmd}" x "${archivePath}" -o"${targetDir}" -y`, { timeout: 120000 });
-          return;
-        } catch {}
-      }
-      throw new Error('7z extraction requires Windows 11 tar or 7-Zip');
+    } catch {}
+    for (const cmd of sevenZipCandidates.slice(bundled ? 1 : 0)) {
+      if (!fs.existsSync(cmd)) continue;
+      try {
+        await execAsync(`"${cmd}" x "${archivePath}" -o"${targetDir}" -y`, { timeout: 180000 });
+        return;
+      } catch {}
     }
+    throw new Error('could not unpack the .7z archive (bundled 7za.exe missing and this Windows tar cannot read it)');
+  }
+
+  /** The 7za.exe shipped in resources/bin (installed app) or found in node_modules (dev run). */
+  private static bundled7za(): string | null {
+    const candidates = [
+      path.join(process.resourcesPath || '', 'bin', '7za.exe'),
+      path.join(__dirname, '..', '..', 'node_modules', '7zip-bin', 'win', process.arch, '7za.exe'),
+    ];
+    return candidates.find((p) => fs.existsSync(p)) || null;
   }
 
   private static async runDownload(
@@ -288,7 +305,7 @@ export class EmulatorDownloader {
         try {
           await this.extractWindowsArchive(tempPath, targetDir, info.winArchiveType);
         } catch (extractErr) {
-          // If .7z extraction failed on an older Windows 10 build and a fallback installer is available, use it
+          // Last resort if .7z extraction still failed: the official installer, where there is one
           if (info.winFallbackInstallerUrl) {
             onProgress?.(60, `Downloading ${info.name} Windows installer...`);
             const installerPath = path.join(targetDir, `${consoleType}_setup.exe`);

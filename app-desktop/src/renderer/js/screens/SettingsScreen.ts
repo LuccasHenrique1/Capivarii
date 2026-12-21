@@ -36,6 +36,7 @@ const LICENSE_TEXTS: Record<string, { label: string; file: string }> = {
   box: { label: 'about_license_box', file: './vendor/box/LICENSES.txt' },
   pdfjs: { label: 'about_license_pdfjs', file: './vendor/box/PDFJS-LICENSE.txt' },
   tabler: { label: 'about_license_tabler', file: './assets/licenses/TABLER-ICONS-LICENSE.txt' },
+  sevenzip: { label: 'about_license_7zip', file: './assets/licenses/7-ZIP-LICENSE.txt' },
   font: { label: 'about_license_font', file: './assets/fonts/ROUNDED-MPLUS-OFL.txt' },
 };
 

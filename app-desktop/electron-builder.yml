@@ -46,6 +46,11 @@ linux:
     Categories: Game;Emulator;Network;
 
 win:
+  # Windows 10's tar.exe cannot read LZMA .7z archives (Windows 11's can), so the
+  # emulator downloads unpack with a bundled 7za.exe on both (LGPL, see the About credits).
+  extraResources:
+    - from: "node_modules/7zip-bin/win/${arch}/7za.exe"
+      to: "bin/7za.exe"
   target:
     - target: nsis
       arch:
