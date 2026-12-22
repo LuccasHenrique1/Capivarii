@@ -16,8 +16,6 @@ export interface EmulatorDownloadInfo {
   extractedName?: string;
   winUrl: string;
   winArchiveType: 'zip' | '7z';
-  winFallbackInstallerUrl?: string;
-  winInstallerFlags?: string;
   winBinaryNames: string[];
 }
 
@@ -41,8 +39,6 @@ export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
     binaryName: 'mgba.AppImage',
     winUrl: 'https://github.com/mgba-emu/mgba/releases/download/0.10.5/mGBA-0.10.5-win64.7z',
     winArchiveType: '7z',
-    winFallbackInstallerUrl: 'https://github.com/mgba-emu/mgba/releases/download/0.10.5/mGBA-0.10.5-win64-installer.exe',
-    winInstallerFlags: '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
     winBinaryNames: ['mGBA.exe', 'mgba.exe'],
   },
   PSP: {
@@ -73,8 +69,6 @@ export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
     binaryName: 'pcsx2.AppImage',
     winUrl: 'https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-windows-x64-Qt.7z',
     winArchiveType: '7z',
-    winFallbackInstallerUrl: 'https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-windows-x64-installer.exe',
-    winInstallerFlags: '/S',
     winBinaryNames: ['pcsx2-qt.exe', 'pcsx2.exe'],
   },
   GameCube: {
@@ -300,23 +294,10 @@ export class EmulatorDownloader {
         await this.streamFileDownload(info.winUrl, tempPath, info.name, onProgress);
 
         onProgress?.(94, `Extracting and configuring ${info.name}...`);
+        // Never fall back to an emulator's own installer: it installs outside this folder's control
+        // and leaves shortcuts on the desktop.
         try {
           await this.extractWindowsArchive(tempPath, targetDir, info.winArchiveType);
-        } catch (extractErr) {
-          // Last resort if .7z extraction still failed: the official installer, where there is one
-          if (info.winFallbackInstallerUrl) {
-            onProgress?.(60, `Downloading ${info.name} Windows installer...`);
-            const installerPath = path.join(targetDir, `${consoleType}_setup.exe`);
-            await this.streamFileDownload(info.winFallbackInstallerUrl, installerPath, info.name, onProgress);
-            onProgress?.(95, `Installing ${info.name}...`);
-            const flags = info.winInstallerFlags === '/S'
-              ? `/S /D=${targetDir}`
-              : `${info.winInstallerFlags || '/S'} /DIR="${targetDir}"`;
-            await execAsync(`"${installerPath}" ${flags}`, { timeout: 120000 });
-            try { fs.unlinkSync(installerPath); } catch {}
-          } else {
-            throw extractErr;
-          }
         } finally {
           try { fs.unlinkSync(tempPath); } catch {}
         }
