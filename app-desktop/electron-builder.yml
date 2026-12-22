@@ -52,14 +52,9 @@ win:
     - from: "node_modules/7zip-bin/win/${arch}/7za.exe"
       to: "bin/7za.exe"
   target:
+    # No arch list here: it would override the --x64 / --arm64 flags of the command line.
     - target: nsis
-      arch:
-        - x64
-        - arm64
     - target: portable
-      arch:
-        - x64
-        - arm64
   icon: build/icon.ico
 
 nsis:
