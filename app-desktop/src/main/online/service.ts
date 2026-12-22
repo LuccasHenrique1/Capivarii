@@ -169,6 +169,19 @@ export class OnlineService {
     if (!this.pollTimer) this.pollLoop();
   }
 
+  /** When the Tailscale tray app was last started from here. */
+  private trayStartedAt = 0;
+
+  /**
+   * On Windows tailscaled only leaves "NoState" while its tray app runs: without it, neither a saved login nor a new
+   * one ever connects. Our silent install does not open the app, so Capivarii has to.
+   */
+  private startTray(): boolean {
+    if (process.platform !== 'win32') return false;
+    this.trayStartedAt = Date.now();
+    return this.openTailscaleApp().ok;
+  }
+
   private setTs(next: Partial<TailscaleView>) {
     this.ts = { ...this.ts, ...next };
     this.emit();
@@ -179,6 +192,9 @@ export class OnlineService {
     try {
       const st = await this.cli.status();
       this.status = st;
+      const asleep = st.backendState === 'NoState';
+      // Once per run by itself: someone who closes the tray app on purpose keeps it closed until they press the button.
+      if (asleep && !this.trayStartedAt) this.startTray();
       const peersOnline = st.peers.filter((p) => p.online).length;
       const account = st.self ? st.users.get(st.self.userId)?.login || null : null;
       const base = {
@@ -204,7 +220,7 @@ export class OnlineService {
         if (this.busy === 'login') this.setTs({ ...base, stage: 'logging-in', authUrl: st.authUrl || this.ts.authUrl || null });
         else if (st.backendState === 'Stopped') this.setTs({ ...base, stage: 'stopped' });
         else if (st.backendState === 'NeedsMachineAuth') this.setTs({ ...base, stage: 'needs-login', errorCode: 'machine-auth' });
-        else if (st.backendState === 'Starting') this.setTs({ ...base, stage: 'checking' });
+        else if (st.backendState === 'Starting' || (asleep && Date.now() - this.trayStartedAt < 20_000)) this.setTs({ ...base, stage: 'checking' });
         else this.setTs({ ...base, stage: 'needs-login' });
       }
     } catch (err: any) {
@@ -252,6 +268,14 @@ export class OnlineService {
       }
       this.busy = 'login';
       this.setTs({ stage: 'logging-in', errorCode: null, message: null, authUrl: null });
+      if (this.status?.backendState === 'NoState' && this.startTray()) {
+        for (let i = 0; i < 15; i++) {
+          await new Promise((r) => setTimeout(r, 1000));
+          const stage = (await this.refreshStatus()).tailscale.stage;
+          if (stage === 'connected') return { ok: true }; // the saved login was enough
+          if (this.status?.backendState !== 'NoState') break;
+        }
+      }
       const url = await this.cli.login();
       if (url) {
         this.setTs({ authUrl: url });
@@ -276,7 +300,9 @@ export class OnlineService {
     const root = process.env.ProgramFiles || 'C:\\Program Files';
     const ipn = path.join(root, 'Tailscale', 'tailscale-ipn.exe');
     if (!fs.existsSync(ipn)) return { ok: false, code: 'not-installed' };
-    spawn(ipn, [], { detached: true, stdio: 'ignore' }).unref();
+    const child = spawn(ipn, [], { detached: true, stdio: 'ignore' });
+    child.on('error', (err) => console.error('Could not start the Tailscale app:', err));
+    child.unref();
     return { ok: true };
   }
 
