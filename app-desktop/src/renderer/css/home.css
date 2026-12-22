@@ -19,7 +19,7 @@ body[data-screen='home'] .app-rail {
 .home {
   height: 100%;
   display: grid;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   padding: 14px 32px 12px;
   color: var(--ink-primary);
   user-select: none;
@@ -165,6 +165,7 @@ body[data-screen='home'] .app-rail {
 /* ---------- the row ---------- */
 .home-center {
   position: relative;
+  container-type: size;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -181,7 +182,8 @@ body[data-screen='home'] .app-rail {
   transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
 .home-shelf {
-  --h: clamp(200px, 39vh, 440px);
+  /* The vote takes its room from the covers: they shrink, they are never cut. */
+  --h: clamp(80px, min(39vh, 100cqh - 106px), 440px);
   position: relative;
   height: calc(var(--h) + 36px);
   overflow: hidden;

@@ -37,6 +37,15 @@ export const api = {
     selectExecutable: (name: string) => ipcRenderer.invoke('dialog:selectExecutable', name),
     selectAvatar: () => ipcRenderer.invoke('dialog:selectAvatar'),
   },
+  players: {
+    correct: (romPath: string, correction: unknown, share: boolean) => ipcRenderer.invoke('players:correct', romPath, correction, share),
+    onUpdate: (callback: (labels: unknown) => void) => {
+      const listener = (_: unknown, labels: unknown) => callback(labels);
+      ipcRenderer.on('players:update', listener);
+      return () => ipcRenderer.removeListener('players:update', listener);
+    },
+  },
+
   library: {
     scan: () => ipcRenderer.invoke('library:scan'),
     addFile: (filePath: string) => ipcRenderer.invoke('library:addFile', filePath),
@@ -136,6 +145,11 @@ export const api = {
       ipcRenderer.on('emulators:game-closed', listener);
       return () => ipcRenderer.removeListener('emulators:game-closed', listener);
     },
+    onGameStarted: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('emulators:game-started', listener);
+      return () => ipcRenderer.removeListener('emulators:game-started', listener);
+    },
     killActiveGame: () => ipcRenderer.invoke('emulators:killActiveGame'),
     launchGame: (consoleType: string, options: any) =>
       ipcRenderer.invoke('emulators:launchGame', consoleType, options),
@@ -157,6 +171,10 @@ export const api = {
     refresh: () => ipcRenderer.invoke('online:refresh'),
     installTailscale: () => ipcRenderer.invoke('online:installTailscale'),
     login: () => ipcRenderer.invoke('online:login'),
+    networks: () => ipcRenderer.invoke('online:networks'),
+    switchNetwork: (id: string) => ipcRenderer.invoke('online:switchNetwork', id),
+    joinOtherNetwork: () => ipcRenderer.invoke('online:joinOtherNetwork'),
+    goBack: () => ipcRenderer.invoke('online:goBack'),
     openLoginAgain: () => ipcRenderer.invoke('online:openLoginAgain'),
     openTailscaleApp: () => ipcRenderer.invoke('online:openTailscaleApp'),
     dismissFirewallNotice: () => ipcRenderer.invoke('online:dismissFirewallNotice'),
@@ -166,12 +184,34 @@ export const api = {
     testRoom: () => ipcRenderer.invoke('online:testRoom'),
     saveCredential: (token: string) => ipcRenderer.invoke('online:saveCredential', token),
     clearCredential: () => ipcRenderer.invoke('online:clearCredential'),
-    invite: (kind: 'rede' | 'sala') => ipcRenderer.invoke('online:invite', kind),
+    createInvite: (name: string, kind: 'member' | 'guest') => ipcRenderer.invoke('online:createInvite', name, kind),
+    cancelInvite: (id: string) => ipcRenderer.invoke('online:cancelInvite', id),
+    useInvite: (code: string) => ipcRenderer.invoke('online:useInvite', code),
+    dropInvite: () => ipcRenderer.invoke('online:dropInvite'),
+    openInvite: () => ipcRenderer.invoke('online:openInvite'),
+    leaveNetwork: () => ipcRenderer.invoke('online:leaveNetwork'),
+    refreshTeam: () => ipcRenderer.invoke('online:refreshTeam'),
     openAdmin: (page: 'users' | 'machines' | 'keys' | 'download') => ipcRenderer.invoke('online:openAdmin', page),
     onUpdate: (callback: (view: any) => void) => {
       const listener = (_: any, data: any) => callback(data);
       ipcRenderer.on('online:update', listener);
       return () => ipcRenderer.removeListener('online:update', listener);
+    },
+  },
+  squad: {
+    getState: () => ipcRenderer.invoke('squad:getState'),
+    act: (action: unknown) => ipcRenderer.invoke('squad:act', action),
+    /** Bring Capivarii in front of the game. */
+    home: () => ipcRenderer.invoke('squad:home'),
+    onUpdate: (callback: (view: any) => void) => {
+      const listener = (_: any, data: any) => callback(data);
+      ipcRenderer.on('squad:update', listener);
+      return () => ipcRenderer.removeListener('squad:update', listener);
+    },
+    onHome: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('squad:home', listener);
+      return () => ipcRenderer.removeListener('squad:home', listener);
     },
   },
   openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),

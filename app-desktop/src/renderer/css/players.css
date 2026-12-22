@@ -1,0 +1,126 @@
+/* Player labels (docs/design-squad/Etiquetas.dc.html): the same six colours everywhere. */
+.pl-pill {
+  align-self: flex-start;
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1.5px solid transparent;
+  background-clip: border-box;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-pill.cap {
+  background: #55c98a;
+  color: #0c2e1c;
+}
+.pl-pill.wifi {
+  background: #58b8ef;
+  color: #0b2a3d;
+}
+.pl-pill.adhoc {
+  background: #c3b1ff;
+  color: #2c1d63;
+}
+.pl-pill.parsec {
+  background: #e3a15f;
+  color: #3a2410;
+}
+.pl-pill.solo {
+  background: #3a3c42;
+  color: #d8d6d2;
+}
+.pl-pill.unknown {
+  background: transparent;
+  color: var(--ink-secondary);
+  border: 1.5px dashed #9c9a97;
+}
+.lib-tag-pl {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+}
+.lib-tags .pl-pill {
+  padding: 3px 7px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.lib-tags .pl-pill.unknown {
+  background: rgba(0, 0, 0, 0.55);
+  color: #d8d6d2;
+}
+
+/* Information sheet */
+.info-players {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--plate-bg-low);
+}
+.info-players h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--ink-secondary);
+}
+.pl-about {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+}
+.pl-fix-label {
+  font-size: 13px;
+  font-weight: 700;
+}
+.pl-fix-row {
+  display: flex;
+  gap: 8px;
+}
+.pl-fix-row select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--home-line);
+  background: var(--plate-bg);
+  color: var(--ink-primary);
+  font: 700 13.5px var(--font-family);
+}
+.pl-fix-row select[hidden] {
+  display: none;
+}
+#plFixMax {
+  flex: 0 0 104px;
+}
+.pl-share {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pl-share input {
+  width: 18px;
+  height: 18px;
+  accent-color: #e3a15f;
+}
+.pl-fix-actions {
+  display: flex;
+  gap: 8px;
+}
+.pl-fix-actions button {
+  height: 44px;
+  flex: 1;
+}

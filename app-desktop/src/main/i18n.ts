@@ -15,7 +15,8 @@ type MainKey =
   | 'updConnecting'
   | 'updDownloadingOf'
   | 'updDownloading'
-  | 'updDone';
+  | 'updDone'
+  | 'squadCalled';
 
 const TEXT: Record<'pt-BR' | 'en', Record<MainKey, string>> = {
   'pt-BR': {
@@ -34,6 +35,7 @@ const TEXT: Record<'pt-BR' | 'en', Record<MainKey, string>> = {
     updDownloadingOf: 'Baixando atualização ({done} MB de {total} MB)...',
     updDownloading: 'Baixando atualização ({done} MB)...',
     updDone: 'Atualização baixada! Abrindo o instalador...',
+    squadCalled: '{name} te chamou para o squad. Clique para responder.',
   },
   en: {
     selectRomFolder: 'Select ROM folder',
@@ -51,6 +53,7 @@ const TEXT: Record<'pt-BR' | 'en', Record<MainKey, string>> = {
     updDownloadingOf: 'Downloading update ({done} MB / {total} MB)...',
     updDownloading: 'Downloading update ({done} MB)...',
     updDone: 'Update downloaded! Opening installer...',
+    squadCalled: '{name} called you to the squad. Click to answer.',
   },
 };
 

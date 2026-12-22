@@ -20,18 +20,27 @@ import {
   type OnlineMode,
   type OnlineResult,
   type OnlineView,
+  MEMBER_LIMIT,
+  type JoinView,
+  type PublicRoom,
+  type TailscaleNetwork,
   type PresenceDoc,
   type RoomTestResult,
   type RoomTestStep,
   type TailscaleView,
 } from '../../shared/onlineTypes.js';
-import { TailscaleCli, TailscaleDaemonDownError, TailscaleNotInstalledError, type TsStatus } from './tailscale.js';
+import { packInvite, readInvite } from '../../shared/inviteCode.js';
+import { joinProgress, SecretFile, type Joining, type SentInvite } from './joining.js';
+import { SquadNet } from '../squad/net.js';
+import type { Up } from '../squad/wire.js';
+import { TailscaleCli, TailscaleDaemonDownError, TailscaleNotInstalledError, type TsPeer, type TsStatus } from './tailscale.js';
 import { downloadInstaller, InstallError, verifyAndInstall } from './installer.js';
 import { PresenceServer, fetchPresence, type Visitor } from './presence.js';
-import { cleanAvatar, edenNickname } from './guard.js';
+import { cleanAvatar, edenNickname, isTailscaleIPv4 } from './guard.js';
 import { CredentialStore, InviteError } from './invites.js';
 import {
   EdenRoomServer,
+  azaharConfigPath,
   edenConfigPath,
   isEdenExe,
   isProcessRunning,
@@ -41,6 +50,16 @@ import {
 } from './eden.js';
 
 type FakeModule = typeof import('./fakePeer.js');
+type TestNet = import('./testNet.js').TestNetCli;
+
+/** What the squad needs from here, and what it is told. */
+export interface SquadHooks {
+  me: string;
+  publicSquad: () => PresenceDoc['squad'];
+  onStream: (id: string) => void;
+  onUp: (id: string, msg: Up) => { ok: true } | { ok: false; code: string };
+  onDown: (id: string, msg: any) => void;
+}
 
 interface RoomState {
   role: 'host' | 'guest';
@@ -77,6 +96,8 @@ export class OnlineService {
   private ts: TailscaleView = { stage: 'checking', peersOnline: 0 };
   private status: TsStatus | null = null;
   private busy: 'install' | 'login' | null = null;
+  /** While moving to another network: where to go back to, and how to tell the old connection from the new one. */
+  private moving: { fromId: string | null; nodeId: string; done: boolean } | null = null;
   private presenceCache = new Map<string, { doc: PresenceDoc | null; reachable: boolean; at: number; misses: number }>();
   private visitors = new Map<string, Visitor>();
   private room: RoomState | null = null;
@@ -90,12 +111,26 @@ export class OnlineService {
   private presence: PresenceServer;
   private roomServer: EdenRoomServer;
   private credentials: CredentialStore;
+  /** Dev builds only: several apps on one PC (docs/teste-online.md). */
+  testNet: TestNet | null = null;
+  net: SquadNet | null = null;
+  private hooks: SquadHooks | null = null;
+  private sentFile: SecretFile<SentInvite[]>;
+  private joinFile: SecretFile<Joining>;
+  private sent: SentInvite[] = [];
+  private joining: Joining | null = null;
+  private team: { members: number; pending: number } | null = null;
+  private teamAt = 0;
 
   constructor(
     private readonly storage: Storage,
     private readonly send: (channel: string, payload: unknown) => void
   ) {
     this.credentials = CredentialStore.forUserData(app.getPath('userData'));
+    this.sentFile = new SecretFile(path.join(app.getPath('userData'), 'convites.bin'));
+    this.joinFile = new SecretFile(path.join(app.getPath('userData'), 'convite-em-uso.bin'));
+    this.sent = this.sentFile.read() || [];
+    this.joining = this.joinFile.read();
     this.presence = new PresenceServer({
       whois: async (ip) => {
         const w = await this.cli.whois(ip);
@@ -104,6 +139,8 @@ export class OnlineService {
       presence: () => this.myPresence(),
       currentRoomId: () => (this.room?.role === 'host' ? this.room.id : null),
       onVisitor: (v) => this.noteVisitor(v),
+      squad: (req, res, who, ip) => this.net?.handle(req, res, who, ip) ?? false,
+      allowed: (ip) => (this.testNet ? ip.startsWith('127.0.47.') : isTailscaleIPv4(ip)),
     });
     this.roomServer = new EdenRoomServer(() => {
       if (this.room?.role === 'host') {
@@ -117,11 +154,45 @@ export class OnlineService {
     if (__CAPIVARII_DEV__ && process.env.CAPIVARII_FAKE_PEER === '1') {
       this.fake = await import('./fakePeer.js');
     }
+    if (__CAPIVARII_DEV__ && process.env.CAPIVARII_TEST_NET) {
+      const { TestNetCli } = await import('./testNet.js');
+      this.cli = this.testNet = new TestNetCli(process.env.CAPIVARII_TEST_NET);
+      if (!this.testNet.me.fresh && !this.testNet.me.guest) this.sent = [{ id: 'test', name: 'Rafa', kind: 'guest', code: 'CAPI-teste', at: Date.now() - 86_400_000, links: [] }];
+    }
     await this.refreshStatus();
     this.schedule();
   }
 
+  /** The squad rides on this service's server, whois check and friend list. */
+  attachSquad(hooks: SquadHooks) {
+    this.hooks = hooks;
+    this.net = new SquadNet({
+      me: () => hooks.me,
+      onStream: (id) => hooks.onStream(id),
+      onDown: (id, msg) => hooks.onDown(id, msg),
+      onUp: (id, msg, who, ip) => {
+        if (msg.t === 'presence') {
+          const key = who.nodeId || ip;
+          const v = this.visitors.get(key);
+          this.noteVisitor({ ip, who, name: msg.doc.name, roomId: v?.roomId || null, lastSeen: Date.now(), presence: { ...msg.doc, id } });
+        }
+        return hooks.onUp(id, msg);
+      },
+      localAddress: () => this.localAddress(),
+    });
+  }
+
+  private localAddress(): string | undefined {
+    return this.testNet?.me.ip;
+  }
+
+  /** The person behind a squad id, as this PC sees them. */
+  friendBySquadId(id: string): FriendView | null {
+    return this.friends().find((f) => f.presence?.id === id) || null;
+  }
+
   stop() {
+    this.net?.close();
     if (this.statusTimer) clearTimeout(this.statusTimer);
     if (this.pollTimer) clearTimeout(this.pollTimer);
     this.roomServer.stop();
@@ -134,14 +205,39 @@ export class OnlineService {
   view(): OnlineView {
     const settings = this.storage.getConfig().settings as any;
     return {
-      tailscale: { ...this.ts },
+      tailscale: { ...this.ts, canGoBack: !!this.moving?.fromId },
       presence: { listening: this.presence.listening, address: this.presence.address, error: this.presence.error },
       friends: this.friends(),
       room: this.roomView(),
       credential: { ...this.credentials.view(), encryptionAvailable: this.credentials.encryptionAvailable() },
       fakePeer: !!this.fake,
       firewallNoticePending: !settings.onlineFirewallNoticeSeen,
+      team: this.team ? { ...this.team, limit: MEMBER_LIMIT, exact: true } : { members: this.membersSeen(), pending: 0, limit: MEMBER_LIMIT, exact: false },
+      sent: this.sent.map(({ id, name, kind, code, at }) => ({ id, name, kind, code, at })),
+      join: this.joinView(),
     };
+  }
+
+  /** Accounts with a machine here, me included. On a guest's PC: the people who shared theirs. */
+  private membersSeen(): number {
+    const st = this.status;
+    if (this.ts.stage !== 'connected' || !st) return 0;
+    const shared = st.peers.filter((p) => p.sharedWithMe);
+    const own = st.peers.filter((p) => !p.sharedWithMe && !p.guest);
+    if (shared.length && !own.length) return new Set(shared.map((p) => p.userId)).size;
+    return new Set([st.self?.userId, ...own.map((p) => p.userId)].filter(Boolean)).size;
+  }
+
+  private joinView(): JoinView | null {
+    const j = this.joining;
+    if (!j) return null;
+    const p = joinProgress(j, this.joinFacts());
+    return { from: j.code.from, kind: j.code.kind, links: j.code.links.length, accepted: p.accepted, opened: j.opened >= 0 && j.opened === p.next, done: p.done };
+  }
+
+  private joinFacts() {
+    const shared = (this.status?.peers || []).filter((p) => p.sharedWithMe).flatMap((p) => [p.hostName, p.dnsName.split('.')[0]]);
+    return { connected: this.ts.stage === 'connected', net: this.status?.suffix || null, shared };
   }
 
   private emit() {
@@ -208,18 +304,27 @@ export class OnlineService {
         message: null,
         progress: null,
       };
-      if (st.backendState === 'Running' && st.self?.ip) {
+      const stillOld = this.busy === 'login' && !!this.moving && !this.moving.done && st.self?.nodeId === this.moving.nodeId;
+      if (st.backendState === 'Running' && st.self?.ip && !stillOld) {
+        if (this.moving) {
+          this.moving = null;
+          this.forgetPeers();
+        }
         if (this.busy === 'login') {
           this.busy = null;
           this.cli.cancelLogin();
         }
         this.setTs({ ...base, stage: 'connected', authUrl: null });
         await this.presence.bind(st.self.ip);
+        void this.advanceJoin();
+        void this.refreshTeam();
       } else {
         await this.presence.bind(null);
-        if (this.busy === 'login') this.setTs({ ...base, stage: 'logging-in', authUrl: st.authUrl || this.ts.authUrl || null });
+        if (st.backendState === 'NeedsMachineAuth') {
+          this.busy = null;
+          this.setTs({ ...base, stage: 'needs-login', errorCode: 'machine-auth' });
+        } else if (this.busy === 'login') this.setTs({ ...base, stage: 'logging-in', authUrl: st.authUrl || this.ts.authUrl || null });
         else if (st.backendState === 'Stopped') this.setTs({ ...base, stage: 'stopped' });
-        else if (st.backendState === 'NeedsMachineAuth') this.setTs({ ...base, stage: 'needs-login', errorCode: 'machine-auth' });
         else if (st.backendState === 'Starting' || (asleep && Date.now() - this.trayStartedAt < 20_000)) this.setTs({ ...base, stage: 'checking' });
         else this.setTs({ ...base, stage: 'needs-login' });
       }
@@ -276,23 +381,102 @@ export class OnlineService {
           if (this.status?.backendState !== 'NoState') break;
         }
       }
-      const url = await this.cli.login();
+      const url = await this.cli.login((ok) => {
+        if (ok) {
+          if (this.moving) this.moving.done = true;
+          void this.refreshStatus();
+        } else if (this.moving && this.status?.backendState !== 'NeedsMachineAuth') void this.goBack();
+      });
+      if (!url && this.moving) this.moving.done = true;
       if (url) {
         this.setTs({ authUrl: url });
-        await shell.openExternal(url);
+        await this.openPage(url);
       }
       await this.refreshStatus();
       return { ok: true };
     } catch (err: any) {
+      if (this.moving?.fromId) {
+        await this.goBack();
+        return { ok: false, code: 'login', detail: String(err?.message || '') };
+      }
       this.busy = null;
       this.setTs({ stage: 'error', errorCode: 'login', message: String(err?.message || err).slice(0, 200) });
       return { ok: false, code: 'login', detail: String(err?.message || '') };
     }
   }
 
+  // ---------------------------------------------------------------- networks (tailnets)
+
+  /** Nothing learnt about the devices of one network is valid in another. */
+  private forgetPeers() {
+    this.net?.reset();
+    this.presenceCache.clear();
+    this.visitors.clear();
+  }
+
+  async networks(): Promise<TailscaleNetwork[]> {
+    try {
+      return await this.cli.networks();
+    } catch {
+      return [];
+    }
+  }
+
+  /** Move to a network this PC already signed in to. */
+  async switchNetwork(id: string): Promise<OnlineResult> {
+    if (this.room) return { ok: false, code: 'in-room' };
+    if (this.busy) return { ok: false, code: 'busy' };
+    const target = (await this.networks()).find((n) => n.id === id);
+    if (!target) return { ok: false, code: 'network' };
+    return this.moveTo(id);
+  }
+
+  private async moveTo(id: string): Promise<OnlineResult> {
+    this.moving = null;
+    this.forgetPeers();
+    this.setTs({ stage: 'checking', authUrl: null, errorCode: null, message: null });
+    let failure = '';
+    try {
+      await this.cli.switchTo(id);
+    } catch (err: any) {
+      failure = String(err?.message || err).slice(0, 200);
+    }
+    for (let i = 0; i < 15; i++) {
+      await this.refreshStatus();
+      if (this.status && !['Starting', 'NoState'].includes(this.status.backendState)) break;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return failure ? { ok: false, code: 'network', detail: failure } : { ok: true };
+  }
+
+  /** Sign in to another network in the browser, remembering this one. */
+  async joinOtherNetwork(): Promise<OnlineResult> {
+    if (this.room) return { ok: false, code: 'in-room' };
+    if (this.busy) return { ok: false, code: 'busy' };
+    const from = (await this.networks()).find((n) => n.selected);
+    // Without a way back a dropped login would leave this PC signed out.
+    if (this.ts.stage === 'connected' && !from) return { ok: false, code: 'network' };
+    if (this.ts.stage === 'connected') this.moving = { fromId: from!.id, nodeId: this.status?.self?.nodeId || '', done: false };
+    return this.login();
+  }
+
+  /** Drop the login to another network and return to the previous one. */
+  async goBack(): Promise<OnlineResult> {
+    const id = this.moving?.fromId;
+    if (!id) return { ok: false, code: 'network' };
+    this.cli.cancelLogin();
+    this.busy = null;
+    return this.moveTo(id);
+  }
+
+  private async openPage(url: string): Promise<void> {
+    if (__CAPIVARII_DEV__ && this.testNet) return this.testNet.opened(url);
+    await shell.openExternal(url);
+  }
+
   openLoginAgain() {
     const url = this.ts.authUrl;
-    if (url && /^https:\/\/login\.tailscale\.com\//.test(url)) void shell.openExternal(url);
+    if (url && /^https:\/\/login\.tailscale\.com\//.test(url)) void this.openPage(url);
   }
 
   /** Start the official Tailscale app (which also starts its service), when the service is not running. */
@@ -334,18 +518,22 @@ export class OnlineService {
               startedAt: room.startedAt,
             }
           : null,
+      id: this.hooks?.me || null,
+      squad: this.hooks?.publicSquad() || null,
     };
   }
 
   private noteVisitor(v: Visitor) {
     const key = v.who.nodeId || v.ip;
     const before = this.visitors.get(key);
+    // Asking for my presence says nothing about theirs.
+    if (v.presence === undefined) v.presence = before?.presence;
     this.visitors.set(key, v);
     if (this.visitors.size > 256) {
       const oldest = [...this.visitors.entries()].sort((a, b) => a[1].lastSeen - b[1].lastSeen)[0];
       if (oldest) this.visitors.delete(oldest[0]);
     }
-    if (!before || before.roomId !== v.roomId || Date.now() - before.lastSeen > GUEST_TTL) this.emit();
+    if (!before || before.roomId !== v.roomId || JSON.stringify(before.presence) !== JSON.stringify(v.presence) || Date.now() - before.lastSeen > GUEST_TTL) this.emit();
   }
 
   setActivity(status: 'menu' | 'playing', game: GameRef | null) {
@@ -356,6 +544,7 @@ export class OnlineService {
   onGameExit() {
     this.setActivity('menu', null);
     if (this.room) this.room.launchedEmulator = false;
+    void this.leave();
   }
 
   private async pollLoop() {
@@ -375,7 +564,8 @@ export class OnlineService {
     const st = this.status;
     if (!st || this.ts.stage !== 'connected') return;
     const name = (this.storage.getConfig().profile.name || '').slice(0, 32);
-    const online = st.peers.filter((p) => p.online);
+    // Nobody can connect to a guest: they come to us.
+    const online = st.peers.filter((p) => p.online && !p.guest);
     await Promise.all(
       online.map(async (peer) => {
         const cached = this.presenceCache.get(peer.nodeId);
@@ -385,7 +575,7 @@ export class OnlineService {
         // Percent-encoded: HTTP header values must stay ASCII.
         if (name) headers['X-Capivarii-Name'] = encodeURIComponent(name);
         if (this.room?.role === 'guest' && this.room.hostIp === peer.ip) headers['X-Capivarii-Room'] = this.room.id;
-        const { doc, reachable } = await fetchPresence(peer.ip, headers);
+        const { doc, reachable } = await fetchPresence(peer.ip, headers, 2500, undefined, this.localAddress());
         this.presenceCache.set(peer.nodeId, {
           doc,
           reachable,
@@ -394,6 +584,7 @@ export class OnlineService {
         });
       })
     );
+    this.syncSquad(online);
     // Guest: follow the host's room (members, and whether it still exists).
     if (this.room?.role === 'guest') {
       const host = this.friends().find((f) => f.id === this.room!.hostFriendId);
@@ -403,6 +594,22 @@ export class OnlineService {
     this.emit();
   }
 
+  private syncSquad(online: TsPeer[]) {
+    if (!this.net) return;
+    const people = online.flatMap((p) => {
+      const doc = this.presenceCache.get(p.nodeId)?.doc;
+      return doc?.id ? [{ id: doc.id, ip: p.ip, nodeId: p.nodeId, guestOf: p.sharedWithMe }] : [];
+    });
+    this.net.sync(people);
+    // A guest cannot be asked, so it tells.
+    for (const p of people) if (p.guestOf) void this.net.post(p.id, { t: 'presence', doc: this.myPresence() });
+  }
+
+  /** Is this PC a guest of that person's? */
+  isGuestOf(id: string): boolean {
+    return !!this.friendBySquadId(id)?.sharedWithMe;
+  }
+
   friends(): FriendView[] {
     const now = Date.now();
     const st = this.status;
@@ -410,6 +617,8 @@ export class OnlineService {
     const seen = new Set<string>();
     if (st && this.ts.stage === 'connected') {
       for (const p of st.peers) {
+        const visitor = p.guest ? this.visitors.get(p.nodeId) : undefined;
+        const guestDoc = visitor && now - visitor.lastSeen < GUEST_TTL ? visitor.presence || null : null;
         const cached = this.presenceCache.get(p.nodeId);
         const user = st.users.get(p.userId);
         const fresh = cached && now - cached.at < 20_000;
@@ -419,11 +628,12 @@ export class OnlineService {
           device: p.hostName || p.dnsName.split('.')[0] || p.ip,
           owner: user?.displayName || user?.login || '',
           mine: !!st.self && p.userId === st.self.userId,
-          tailscaleOnline: p.online,
-          sharedWithMe: p.sharee,
-          guest: false,
-          presence: p.online && fresh ? cached!.doc : null,
-          lastSeen: p.online ? now : p.lastSeen,
+          tailscaleOnline: p.online || !!guestDoc,
+          sharedWithMe: p.sharedWithMe,
+          guest: p.guest,
+          member: !p.guest && !p.sharedWithMe,
+          presence: guestDoc || (p.online && fresh ? cached!.doc : null),
+          lastSeen: p.online || guestDoc ? now : visitor?.lastSeen || p.lastSeen,
         });
         seen.add(p.ip);
       }
@@ -440,7 +650,8 @@ export class OnlineService {
         tailscaleOnline: now - v.lastSeen < GUEST_TTL,
         sharedWithMe: false,
         guest: true,
-        presence: null,
+        member: false,
+        presence: now - v.lastSeen < GUEST_TTL ? v.presence || null : null,
         lastSeen: v.lastSeen,
       });
     }
@@ -516,6 +727,7 @@ export class OnlineService {
       ...extra,
       appResourceDir: app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', '..', 'src', 'renderer', 'assets'),
       code: 'TAILSCALE',
+      title: (req as { title?: string }).title,
     };
   }
 
@@ -602,7 +814,7 @@ export class OnlineService {
         );
         // With the room made inside Eden's own window there is nothing for eden-cli to join, and the host is in it already.
         const useCli = !guiRoom && !!(this.storage.getConfig().settings as any).edenCliJoin && !!EmulatorManager.findEdenCli(eden);
-        await this.launch('Switch', this.launchOptions(req, { isHost: true, localOnly: true, edenCliJoin: useCli ? `${nick}@${selfIp}:${port}` : null }));
+        await this.launch('Switch', this.launchOptions(req, { isHost: true, localOnly: true, edenCliJoin: useCli ? `${nick}@${selfIp}:${port}` : null, netplay: useCli ? null : { nickname: nick, ip: selfIp, port } }));
         room.launchedEmulator = true;
         room.automatic.push({ key: useCli ? 'auto_eden_cli_join' : 'auto_game_launched', params: { title: game.title } });
         if (!useCli && !guiRoom) {
@@ -617,11 +829,9 @@ export class OnlineService {
         }
       } else {
         this.prepareOtherEmulator(room, req, selfIp, true, nick);
-        if (this.launchesGame(req.console)) {
-          await this.launch(req.console, this.launchOptions(req, { isHost: true, localOnly: false, onlineHostIp: selfIp }));
-          room.launchedEmulator = true;
-          room.automatic.push({ key: 'auto_game_launched', params: { title: game.title } });
-        }
+        await this.launch(req.console, this.launchOptions(req, { isHost: true, localOnly: false, onlineHostIp: selfIp, netplay: this.netplayFor(req.console, nick, selfIp, port) }));
+        room.launchedEmulator = true;
+        room.automatic.push({ key: 'auto_game_launched', params: { title: game.title } });
       }
 
       this.room = room;
@@ -639,15 +849,27 @@ export class OnlineService {
       const friend = this.friends().find((f) => f.id === req.friendId);
       const remote = friend?.presence?.room;
       if (!friend || !remote) throw new OnlineFailure('room-gone');
+      return await this.enter(req, { hostIp: friend.ip, hostName: friend.presence!.name, hostFriendId: friend.id, remote });
+    } catch (err: any) {
+      return this.failure(err);
+    }
+  }
+
+  /** Opens the game already pointed at a room on that person's PC. */
+  async enter(
+    req: Omit<JoinRequest, 'friendId'>,
+    host: { hostIp: string; hostName: string; hostFriendId: string | null; remote: PublicRoom }
+  ): Promise<OnlineResult<{ room: MyRoomView }>> {
+    try {
+      const { hostIp, remote } = host;
       if (remote.console !== req.console) throw new OnlineFailure('wrong-console');
       const support = onlineSupportFor(req.console);
       if (!support) throw new OnlineFailure('console-unsupported');
       if (!fs.existsSync(req.romPath)) throw new OnlineFailure('rom-missing');
-      if (!friend.fake && this.ts.stage !== 'connected') throw new OnlineFailure('not-connected');
+      if (!this.fake && this.ts.stage !== 'connected') throw new OnlineFailure('not-connected');
       await this.leave();
 
       const nick = this.nickname();
-      const hostIp = friend.ip;
       const room: RoomState = {
         role: 'guest',
         id: remote.id,
@@ -655,9 +877,9 @@ export class OnlineService {
         console: remote.console,
         emulator: remote.emulator || support.emulator,
         game: remote.game,
-        hostName: friend.presence!.name,
+        hostName: host.hostName,
         hostIp,
-        hostFriendId: friend.id,
+        hostFriendId: host.hostFriendId,
         port: remote.port || support.port,
         max: remote.max,
         startedAt: remote.startedAt,
@@ -676,7 +898,7 @@ export class OnlineService {
         writeEdenMultiplayer(edenConfigPath(eden), { nickname: nick, ip: hostIp, port: room.port });
         room.automatic.push({ key: 'auto_eden_prefilled', params: { ip: hostIp, port: room.port, nick } });
         const useCli = !!(this.storage.getConfig().settings as any).edenCliJoin && !!EmulatorManager.findEdenCli(eden);
-        await this.launch('Switch', this.launchOptions(req, { isHost: false, localOnly: true, edenCliJoin: useCli ? `${nick}@${hostIp}:${room.port}` : null }));
+        await this.launch('Switch', this.launchOptions(req, { isHost: false, localOnly: true, edenCliJoin: useCli ? `${nick}@${hostIp}:${room.port}` : null, netplay: useCli ? null : { nickname: nick, ip: hostIp, port: room.port } }));
         room.launchedEmulator = true;
         room.automatic.push({ key: useCli ? 'auto_eden_cli_join' : 'auto_game_launched', params: { title: req.title } });
         if (!useCli) {
@@ -691,11 +913,9 @@ export class OnlineService {
         }
       } else {
         this.prepareOtherEmulator(room, req, hostIp, false, nick);
-        if (this.launchesGame(req.console)) {
-          await this.launch(req.console, this.launchOptions(req, { isHost: false, localOnly: false, onlineHostIp: hostIp }));
-          room.launchedEmulator = true;
-          room.automatic.push({ key: 'auto_game_launched', params: { title: req.title } });
-        }
+        await this.launch(req.console, this.launchOptions(req, { isHost: false, localOnly: false, onlineHostIp: hostIp, netplay: this.netplayFor(req.console, nick, hostIp, room.port) }));
+        room.launchedEmulator = true;
+        room.automatic.push({ key: 'auto_game_launched', params: { title: req.title } });
       }
       room.steps.push({ key: 'step_same_version' });
 
@@ -707,9 +927,23 @@ export class OnlineService {
     }
   }
 
-  /** Dolphin and melonDS start netplay from their own menus, before the game: we only guide. */
-  private launchesGame(consoleName: string): boolean {
-    return consoleName === '3DS' || consoleName === 'PSP' || consoleName === 'PS2';
+  /**
+   * Dolphin, melonDS and Azahar start netplay from a menu: they open in a window, with the address filled in where
+   * the emulator keeps it, and one click is left. PPSSPP needs nothing.
+   */
+  private netplayFor(consoleName: string, nickname: string, ip: string, port: number) {
+    if (consoleName === 'PSP') return null;
+    if (consoleName === '3DS') {
+      const custom = this.storage.getConfig().settings.customEmulatorPaths?.['3DS'];
+      const exe = EmulatorManager.detectAzahar(custom || undefined).executablePath;
+      try {
+        // Same layout as Eden's file: both come from Citra.
+        if (exe && /azahar/i.test(path.basename(exe))) writeEdenMultiplayer(azaharConfigPath(exe), { nickname, ip, port, roomName: `Capivarii - ${nickname}`, roomPort: port, maxPlayers: 8 });
+      } catch (err) {
+        console.error('Could not fill in Azahar:', err);
+      }
+    }
+    return { nickname, ip, port };
   }
 
   private prepareOtherEmulator(room: RoomState, req: { console: string }, hostIp: string, isHost: boolean, nick: string) {
@@ -721,10 +955,6 @@ export class OnlineService {
       case 'PSP':
         room.automatic.push({ key: 'auto_ppsspp', params: { ip: hostIp } });
         room.steps.push({ key: 'step_ppsspp' });
-        break;
-      case 'PS2':
-        room.automatic.push({ key: 'auto_pcsx2', params: { ip: hostIp } });
-        room.steps.push({ key: 'step_pcsx2' });
         break;
       case '3DS':
         room.steps.push(
@@ -749,7 +979,7 @@ export class OnlineService {
     this.room = null;
     this.fakeHostJoinAt = 0;
     this.roomServer.stop();
-    if (room.launchedEmulator) EmulatorManager.killActiveGame();
+    if (room.launchedEmulator) EmulatorManager.killActiveGame(true);
     this.setActivity('menu', null);
     return { ok: true };
   }
@@ -815,6 +1045,12 @@ export class OnlineService {
   async saveCredential(raw: string): Promise<OnlineResult<{ expires: string | null }>> {
     try {
       const { expires } = await this.credentials.save(String(raw || '').slice(0, 300));
+      // A token of another network would send every friend to the wrong place.
+      const team = this.ts.stage === 'connected' ? await this.refreshTeam(true) : { ok: true as const };
+      if (!team.ok && team.code === 'other-network') {
+        this.clearCredential();
+        return team;
+      }
       this.emit();
       return { ok: true, expires };
     } catch (err: any) {
@@ -824,19 +1060,153 @@ export class OnlineService {
 
   clearCredential(): OnlineResult {
     this.credentials.clear();
+    this.team = null;
     this.emit();
     return { ok: true };
   }
 
-  async invite(kind: OnlineMode): Promise<OnlineResult<{ url: string }>> {
+  private inviteFailure(err: any): { ok: false; code: string; detail?: string } {
+    return { ok: false, code: err instanceof InviteError ? err.code : 'api', detail: err instanceof InviteError ? err.message : undefined };
+  }
+
+  /** Places taken, and which invitations were used. Only the owner's PC can ask Tailscale. */
+  async refreshTeam(force = false): Promise<OnlineResult> {
+    if (!this.credentials.view().saved || this.ts.stage !== 'connected') return { ok: false, code: 'no-credential' };
+    if (!force && Date.now() - this.teamAt < 60_000) return { ok: true };
+    this.teamAt = Date.now();
     try {
-      if (kind === 'sala') {
-        const nodeId = this.status?.self?.nodeId || '';
-        return { ok: true, url: await this.credentials.createDeviceInvite(nodeId) };
+      const team = await this.credentials.team(this.status?.self?.nodeId || '');
+      if (!team.owns) return { ok: false, code: 'other-network' };
+      this.team = { members: team.members, pending: team.pending };
+      const left: SentInvite[] = [];
+      for (const inv of this.sent) {
+        const used = await Promise.all(inv.links.map((id) => this.credentials.inviteUsed(inv.kind, id).catch(() => false)));
+        if (!used.every(Boolean)) left.push(inv);
       }
-      return { ok: true, url: await this.credentials.createUserInvite() };
+      if (left.length !== this.sent.length) this.keepSent(left);
+      this.emit();
+      return { ok: true };
     } catch (err: any) {
-      return { ok: false, code: err instanceof InviteError ? err.code : 'api', detail: err instanceof InviteError ? err.message : undefined };
+      return this.inviteFailure(err);
+    }
+  }
+
+  private keepSent(sent: SentInvite[]) {
+    this.sent = sent.slice(0, 30);
+    this.sentFile.write(this.sent);
+  }
+
+  /** "Convidar amigo novo": a code with Tailscale's own links inside. */
+  async createInvite(name: string, kind: 'member' | 'guest'): Promise<OnlineResult<{ code: string }>> {
+    try {
+      const nodeId = this.status?.self?.nodeId || '';
+      const team = await this.credentials.team(nodeId);
+      if (!team.owns) return { ok: false, code: 'other-network' };
+      this.team = { members: team.members, pending: team.pending };
+      if (kind === 'member' && team.members + team.pending >= MEMBER_LIMIT) return { ok: false, code: 'no-seat' };
+      const links: { url: string; device: string }[] = [];
+      const ids: string[] = [];
+      if (kind === 'member') {
+        const inv = await this.credentials.createUserInvite();
+        links.push({ url: inv.url, device: '' });
+        ids.push(inv.id);
+      } else {
+        // Every PC that can host, this one first. Tailscale may refuse for other people's machines: then only mine.
+        const devices = [...team.devices.filter((d) => d.id === nodeId), ...team.devices.filter((d) => d.id !== nodeId)].slice(0, MEMBER_LIMIT);
+        for (const d of devices) {
+          try {
+            const inv = await this.credentials.createDeviceInvite(d.id);
+            links.push({ url: inv.url, device: d.name });
+            ids.push(inv.id);
+          } catch (err) {
+            if (d.id === nodeId) throw err;
+          }
+        }
+      }
+      const from = (this.storage.getConfig().profile.name || 'Capivarii').slice(0, 32);
+      const code = packInvite({ kind, from, net: this.status?.suffix || '', links });
+      this.keepSent([{ id: randomBytes(6).toString('hex'), name: name.trim().slice(0, 32), kind, code, at: Date.now(), links: ids }, ...this.sent]);
+      this.emit();
+      return { ok: true, code };
+    } catch (err: any) {
+      return this.inviteFailure(err);
+    }
+  }
+
+  async cancelInvite(id: string): Promise<OnlineResult> {
+    const inv = this.sent.find((x) => x.id === id);
+    if (!inv) return { ok: false, code: 'gone' };
+    // Gone from the list only once the links are dead.
+    try {
+      await Promise.all(inv.links.map((link) => this.credentials.revokeInvite(inv.kind, link)));
+    } catch (err: any) {
+      return this.inviteFailure(err);
+    }
+    this.keepSent(this.sent.filter((x) => x !== inv));
+    this.emit();
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- using an invitation
+
+  useInvite(text: string): OnlineResult {
+    const code = readInvite(text);
+    if (!code) return { ok: false, code: 'bad-invite' };
+    this.setJoining({ code, opened: -1, openedAt: 0 });
+    void this.advanceJoin();
+    return { ok: true };
+  }
+
+  dropInvite(): OnlineResult {
+    this.setJoining(null);
+    return { ok: true };
+  }
+
+  private setJoining(j: Joining | null) {
+    this.joining = j;
+    this.joinFile.write(j);
+    this.emit();
+  }
+
+  /** Opens the invitation's next link in the browser: accepting there is the only click outside the app. */
+  openInvite(): OnlineResult {
+    const j = this.joining;
+    if (!j) return { ok: false, code: 'gone' };
+    const { next } = joinProgress(j, this.joinFacts());
+    const link = j.code.links[next];
+    if (!link) return { ok: false, code: 'gone' };
+    this.setJoining({ ...j, opened: next, openedAt: Date.now() });
+    void this.openPage(link.url);
+    return { ok: true };
+  }
+
+  /** Goes on without being asked. A guest signs in first and then accepts; a member's network needs the yes first. */
+  private async advanceJoin() {
+    const j = this.joining;
+    if (!j || this.busy || j.code.kind !== 'guest' || this.ts.stage !== 'connected') return;
+    const { done, next } = joinProgress(j, this.joinFacts());
+    if (!done && j.opened !== next) this.openInvite();
+  }
+
+  /** The window is in front again. If a member's invitation was open in the browser, the next step is the login. */
+  windowFocused() {
+    const j = this.joining;
+    if (!j || j.code.kind !== 'member' || j.opened < 0 || this.busy || Date.now() - j.openedAt < 5000) return;
+    if (joinProgress(j, this.joinFacts()).done) return;
+    this.setJoining({ ...j, opened: -1 });
+    void (this.ts.stage === 'connected' ? this.joinOtherNetwork() : this.login());
+  }
+
+  /** "Sair da rede": this PC signs out. The account and the network stay as they are. */
+  async leaveNetwork(): Promise<OnlineResult> {
+    if (this.room || this.busy) return { ok: false, code: 'busy' };
+    try {
+      await this.cli.logout();
+      this.setJoining(null);
+      await this.refreshStatus();
+      return { ok: true };
+    } catch (err: any) {
+      return { ok: false, code: 'login', detail: String(err?.message || '') };
     }
   }
 }

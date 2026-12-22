@@ -5,8 +5,6 @@ import { toast, errorMessage } from '../toast.js';
 import { withTransition } from '../motion.js';
 import { t } from '../i18n.js';
 import { EMUFII_ONLINE_ENABLED } from '../../../shared/online.js';
-import { mountFriendsPage, mountSessionsPage, renderWizard } from '../online/OnlineUi.js';
-import { getOnline } from '../online/onlineStore.js';
 import { formatFriendCode, attachFriendCodeInputFormatter } from '../../../main/profile/friendCode.js';
 import { normalizeSessionCode } from '../../../main/network/sessionCodes.js';
 import type { OpenSession } from '../../../main/network/coordinator.js';
@@ -311,8 +309,6 @@ function isShowing(tab: FloatingTab): boolean {
 }
 
 export function mountPanelPage(host: HTMLElement, page: PanelPage): () => void {
-  // Capivarii online (Tailscale) pages. The Emufii coordinator panels below stay off.
-  if (!EMUFII_ONLINE_ENABLED) return page === 'friends' ? mountFriendsPage(host) : mountSessionsPage(host);
   embedded = { host, page };
   if (page === 'sessions') refreshSessions();
   else syncFriendsRealtime(() => renderFloatingPanel());
@@ -405,7 +401,7 @@ export function renderFloatingPanel() {
       <div class="floating-panel-body" id="floatingPanelBody" data-scroll-key="body">
         ${
           currentTab === 'server'
-            ? EMUFII_ONLINE_ENABLED ? renderServerTab() : renderWizard(getOnline())
+            ? renderServerTab()
             : currentTab === 'sessions'
             ? renderSessionsTab()
             : currentTab === 'join'

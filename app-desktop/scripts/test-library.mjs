@@ -17,6 +17,7 @@ fs.writeFileSync(
     `export { switchBaseTitleId, getSwitchCoverUrl } from ${src('embeddedIcons.ts')};`,
     `export { LibraryIndex } from ${src('libraryIndex.ts')};`,
     `export { Storage } from ${src('storage.ts')};`,
+    `export { addPcsx2Gamepad, pcsx2WindowsDataDir } from ${src('../emulators/pcsx2Config.ts')};`,
   ].join('\n')
 );
 // A stand-in for Electron's app: every path points inside the temp folder.
@@ -139,6 +140,23 @@ check('mGBA set for DS moves to GBA', migrated.settings.customEmulatorPaths, { G
 check('sort by console becomes A-Z', migrated.settings.librarySort, 'az');
 check('a DS emulator stays with DS', config({ customEmulatorPaths: { DS: 'C:\\emu\\melonDS.exe' } }).settings.customEmulatorPaths, { DS: 'C:\\emu\\melonDS.exe' });
 check('v4 is not migrated again', config({ hiddenConsoles: ['DS'] }, 4).settings.hiddenConsoles, ['DS']);
+
+// --- PCSX2 controller ---
+const keyboardIni = ['[UI]', 'SettingsVersion = 1', '', '[InputSources]', 'Keyboard = true', 'SDL = false', '', '[Pad1]', 'Type = DualShock2', 'Up = Keyboard/Up', 'Cross = Keyboard/K', '', '', '[Pad2]', 'Type = None', ''].join('\r\n');
+const mapped = m.addPcsx2Gamepad(keyboardIni);
+const padOne = mapped.slice(mapped.indexOf('[Pad1]'), mapped.indexOf('[Pad2]'));
+check('PCSX2: controller added to player 1', ['Cross = SDL-0/FaceSouth', 'L2 = SDL-0/+LeftTrigger', 'LUp = SDL-0/-LeftY'].every((l) => padOne.includes(l)), true);
+check('PCSX2: keyboard kept', padOne.includes('Cross = Keyboard/K'), true);
+check('PCSX2: controller input turned on', mapped.includes('SDL = true') && !mapped.includes('SDL = false'), true);
+check('PCSX2: player 2 and the rest untouched', mapped.endsWith('[Pad2]\r\nType = None\r\n') && mapped.startsWith('[UI]\r\nSettingsVersion = 1\r\n') && !/[^\r]\n/.test(mapped), true);
+check('PCSX2: running again changes nothing', m.addPcsx2Gamepad(mapped) === mapped, true);
+const own = keyboardIni.replace('Cross = Keyboard/K', 'Cross = XInput-0/B');
+check('PCSX2: a mapping made by the user is kept', m.addPcsx2Gamepad(own) === own, true);
+fs.mkdirSync(path.join(dir, 'pcsx2'));
+const exe = path.join(dir, 'pcsx2', 'pcsx2-qt.exe');
+check('PCSX2: settings in Documents', m.pcsx2WindowsDataDir(exe, dir), path.join(dir, 'PCSX2'));
+fs.writeFileSync(path.join(dir, 'pcsx2', 'portable.ini'), '');
+check('PCSX2: portable settings next to the .exe', m.pcsx2WindowsDataDir(exe, dir), path.dirname(exe));
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `\n${failed} failed` : '\nall passed');

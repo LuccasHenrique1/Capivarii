@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
+import { app } from 'electron';
 import { EmulatorDownloader } from './downloader.js';
+import { addPcsx2Gamepad, pcsx2WindowsDataDir, saveOnClose } from './pcsx2Config.js';
+import { askToClose, savePlan, saveState } from './gameExit.js';
 
 export interface EmulatorInfo {
   name: string;
@@ -16,6 +19,7 @@ export interface LaunchOptions {
   romPath: string;
   isHost: boolean;
   code: string;
+  title?: string;
   hostIp?: string | null;
   port?: number | null;
   discId?: string | null;
@@ -31,22 +35,67 @@ export interface LaunchOptions {
   onlineHostIp?: string | null;
   /** Eden only: join a room on launch through eden-cli ("nick:password@ip:port"), when eden-cli.exe sits next to eden.exe. */
   edenCliJoin?: string | null;
+  /**
+   * Netplay that starts from the emulator's own menu: open it in a window, with these values already filled in.
+   */
+  netplay?: { nickname: string; ip: string; port: number } | null;
+}
+
+export interface ActiveGame {
+  console: string;
+  title: string;
+  exe: string;
+  romPath: string;
+  pid: number;
 }
 
 export class EmulatorManager {
   private static activeChild: any = null;
   private static onExitCallback: (() => void) | null = null;
+  static active: ActiveGame | null = null;
+  private static onStart: (() => void) | null = null;
+
+  static setOnGameStart(cb: () => void) {
+    this.onStart = cb;
+  }
+
+  /** Asks the emulator for a save state. false: it has none, or no new state file showed up. */
+  static async saveActiveGame(): Promise<boolean> {
+    const game = this.active;
+    if (!game) return true;
+    const plan = savePlan(game.console, game.exe, game.romPath, app.getPath('documents'));
+    if (plan === 'on-close') return true;
+    return !!plan && saveState(plan, game.pid);
+  }
+
+  /** Closes the window as the user would, and only ends the process when it does not answer. */
+  static async closeActiveGame(): Promise<void> {
+    const child = this.activeChild;
+    if (!child?.pid) return;
+    const gone = new Promise<boolean>((resolve) => child.once('exit', () => resolve(true)));
+    const wait = (ms: number) => Promise.race([gone, new Promise<boolean>((r) => setTimeout(() => r(false), ms))]);
+    await askToClose(child.pid);
+    if (await wait(8000)) return;
+    // A "really quit?" box swallowed the first request.
+    await askToClose(child.pid);
+    if (await wait(4000)) return;
+    this.killActiveGame();
+    await wait(2000);
+  }
 
   static setOnGameExit(cb: () => void) {
     this.onExitCallback = cb;
   }
 
-  static killActiveGame() {
+  static killActiveGame(quiet = false) {
     if (this.activeChild && !this.activeChild.killed) {
       try {
         this.activeChild.kill();
       } catch {}
       this.activeChild = null;
+      this.active = null;
+      // The 'exit' event finds another child (or none) and stays quiet, so say it here.
+      if (!quiet) this.onExitCallback?.();
     }
   }
 
@@ -682,54 +731,19 @@ export class EmulatorManager {
     } catch {}
   }
 
-  static configurePcsx2Gamepad(): void {
+  /** Player 1 plays with the first controller too, unless the user already mapped one. */
+  static configurePcsx2Gamepad(exe: string): void {
     try {
-      const configDir = this.getPcsx2ConfigDir();
-      const iniPath = path.join(configDir, 'inis', 'PCSX2.ini');
+      const dir = process.platform === 'win32' ? pcsx2WindowsDataDir(exe, app.getPath('documents')) : this.getPcsx2ConfigDir();
+      const iniPath = path.join(dir, 'inis', 'PCSX2.ini');
+      // Before its first run PCSX2 has no settings; its setup wizard creates them and maps the controller itself.
       if (!fs.existsSync(iniPath)) return;
-      let content = fs.readFileSync(iniPath, 'utf8');
-
-      if (content.includes('[Pad1]')) {
-        const pad1Config = [
-          '[Pad1]',
-          'Type = DualShock2',
-          'InvertL = 0',
-          'InvertR = 0',
-          'Deadzone = 0',
-          'AxisScale = 1.33',
-          'LargeMotorScale = 1',
-          'SmallMotorScale = 1',
-          'ButtonDeadzone = 0',
-          'PressureModifier = 0.5',
-          'Up = SDL-0/DPadUp',
-          'Right = SDL-0/DPadRight',
-          'Down = SDL-0/DPadDown',
-          'Left = SDL-0/DPadLeft',
-          'Triangle = SDL-0/Y',
-          'Circle = SDL-0/B',
-          'Cross = SDL-0/A',
-          'Square = SDL-0/X',
-          'Select = SDL-0/Back',
-          'Start = SDL-0/Start',
-          'L1 = SDL-0/LeftShoulder',
-          'L2 = SDL-0/+TriggerLeft',
-          'R1 = SDL-0/RightShoulder',
-          'R2 = SDL-0/+TriggerRight',
-          'L3 = SDL-0/LeftStick',
-          'R3 = SDL-0/RightStick',
-          'LUp = SDL-0/-LeftY',
-          'LRight = SDL-0/+LeftX',
-          'LDown = SDL-0/+LeftY',
-          'LLeft = SDL-0/-LeftX',
-          'RUp = SDL-0/-RightY',
-          'RRight = SDL-0/+RightX',
-          'RDown = SDL-0/+RightY',
-          'RLeft = SDL-0/-RightX',
-        ].join('\n');
-        content = content.replace(/\[Pad1\][\s\S]*?(?=\n\[|$)/, pad1Config);
-        fs.writeFileSync(iniPath, content, 'utf8');
-      }
-    } catch {}
+      const before = fs.readFileSync(iniPath, 'utf8');
+      const after = saveOnClose(addPcsx2Gamepad(before));
+      if (after !== before) fs.writeFileSync(iniPath, after, 'utf8');
+    } catch (err) {
+      console.error('Could not set up the PCSX2 controller:', err);
+    }
   }
 
   static configureMgbaEscape(): void {
@@ -907,7 +921,8 @@ export class EmulatorManager {
         case 'DS':
           this.configureMelonDsEscape();
           this.configureMelonDsGamepad();
-          args.push('-f', options.romPath);
+          // melonDS starts a LAN game from its Multiplayer menu, which full screen hides.
+          args.push(...(options.netplay ? [] : ['-f']), options.romPath);
           break;
         case 'GBA':
           // mGBA: -f / --fullscreen with Escape toggle and gamepad configured
@@ -921,18 +936,24 @@ export class EmulatorManager {
           break;
         case 'PS2':
           // PCSX2: -batch -fullscreen with gamepad configured
-          this.configurePcsx2Gamepad();
+          this.configurePcsx2Gamepad(exePath);
           args.push('-batch', '-fullscreen', options.romPath);
           break;
         case 'GameCube':
         case 'Wii':
           // Dolphin: -C Dolphin.Display.Fullscreen=True -e <rom> with gamepad configured
           this.configureDolphinControllers(gamepad);
-          args.push('-C', 'Dolphin.Display.Fullscreen=True', '-e', options.romPath);
+          args.push('-C', 'Dolphin.Interface.ConfirmStop=False');
+          if (options.netplay) {
+            // Netplay has to start before the game does: open Dolphin's window with the netplay form filled in.
+            const { nickname, ip, port } = options.netplay;
+            const values = { TraversalChoice: 'direct', Nickname: nickname, Address: ip, ConnectPort: port, HostPort: port, UseUPNP: 'False' };
+            for (const [k, v] of Object.entries(values)) args.push('-C', `Dolphin.NetPlay.${k}=${v}`);
+          } else args.push('-C', 'Dolphin.Display.Fullscreen=True', '-e', options.romPath);
           break;
         case '3DS':
           // Azahar / Citra: -f
-          args.push('-f', options.romPath);
+          args.push(...(options.netplay ? [] : ['-f']), options.romPath);
           break;
         case 'Switch':
           if (emuInfo.executablePath.toLowerCase().includes('eden') || emuInfo.executablePath.toLowerCase().includes('yuzu')) {
@@ -942,7 +963,7 @@ export class EmulatorManager {
               exePath = cli;
               args.push('-f', '-m', options.edenCliJoin!, '-g', options.romPath);
             } else {
-              args.push('-f', '-g', options.romPath);
+              args.push(...(options.netplay ? [] : ['-f']), '-g', options.romPath);
             }
           } else {
             args.push('--fullscreen', options.romPath);
@@ -953,7 +974,7 @@ export class EmulatorManager {
       }
 
       // Kill any previous game process if still active
-      this.killActiveGame();
+      this.killActiveGame(true);
 
       let child: any;
       if (exePath.startsWith('flatpak')) {
@@ -964,10 +985,13 @@ export class EmulatorManager {
       }
 
       this.activeChild = child;
+      this.active = { console: consoleType, title: options.title || path.basename(options.romPath, path.extname(options.romPath)), exe: exePath, romPath: options.romPath, pid: child.pid || 0 };
+      this.onStart?.();
 
       const onGone = () => {
         if (this.activeChild !== child) return;
         this.activeChild = null;
+        this.active = null;
         this.onExitCallback?.();
       };
       child.on('exit', onGone);

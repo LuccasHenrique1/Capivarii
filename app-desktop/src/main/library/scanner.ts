@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url';
 import { identifyRom, RomIdentity } from './discIdentity.js';
 import { extractEmbeddedRomIcon, getLibretroBoxartUrl, getLibretroFallbackUrl, getGameTdbUrl, getGameTdbFallbackUrl, getSwitchCoverUrl } from './embeddedIcons.js';
 
+import type { PlayersInfo } from '../../shared/players.js';
+
 export type ConsoleType = '3DS' | 'PSP' | 'DS' | 'Switch' | 'GameCube' | 'Wii' | 'PS2' | 'GBA';
 
 export interface RomItem {
@@ -25,6 +27,10 @@ export interface RomItem {
   fallbackArtworkUrl?: string | null;
   /** artworkUrl is an image the user picked ("Trocar capa"). */
   customCover?: boolean;
+  /** Revision in the game's header, when it has one. */
+  revision?: number | null;
+  /** How many people play it and how (players/service.ts). */
+  players?: PlayersInfo;
 }
 
 const CONSOLE_EXTENSIONS: Record<string, ConsoleType> = {
@@ -259,6 +265,7 @@ export async function scanFile(filePath: string): Promise<RomItem | null> {
       productCode: identity.productCode,
       ps2ElfCrc: identity.ps2ElfCrc,
       discId: identity.discId,
+      revision: identity.revision ?? null,
       fileSizeBytes: stats.size,
       // A downloaded or unpacked game keeps an old modified date but gets a fresh creation date.
       addedAt: Math.max(stats.mtimeMs, stats.birthtimeMs || 0),

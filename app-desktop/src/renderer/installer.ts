@@ -434,7 +434,7 @@ function renderCompleteStage(main: HTMLElement, footer: HTMLElement) {
 
   footer.innerHTML = `
     <div class="installer-footer-left">
-      <span>Capivarii v0.3.0 Ready</span>
+      <span>Capivarii v0.3.1 Ready</span>
     </div>
     <div class="installer-footer-actions">
       <button class="installer-btn-install" id="btnFinish">

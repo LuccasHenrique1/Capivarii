@@ -7,7 +7,8 @@ export interface RomIdentity {
   productCode?: string;
   ps2ElfCrc?: string;
   discId?: string;
-  hash?: string;
+  /** Revision the game's own header states (discs, DS and GBA cartridges). */
+  revision?: number;
   detectedConsole?: '3DS' | 'PSP' | 'DS' | 'Switch' | 'GameCube' | 'Wii' | 'PS2' | 'GBA';
 }
 
@@ -238,6 +239,7 @@ export async function identifyRom(filePath: string, ext: string): Promise<RomIde
         if (gameCode) {
           result.productCode = gameCode;
           result.titleId = gameCode;
+          result.revision = header[0x1e];
         }
       }
     }
@@ -268,7 +270,7 @@ export async function identifyRom(filePath: string, ext: string): Promise<RomIde
     if (isWiiGcCandidate && bytesRead >= 0x20) {
       const tag = header.subarray(0, 4).toString('ascii');
       if (tag.startsWith('RVZ') || tag.startsWith('WIA')) {
-        const type = header.readUInt8(0x48);
+        const type = header.readUInt32BE(0x48);
         result.detectedConsole = type === 1 ? 'GameCube' : 'Wii';
       } else if (tag.startsWith('WBFS')) {
         result.detectedConsole = 'Wii';
@@ -287,13 +289,17 @@ export async function identifyRom(filePath: string, ext: string): Promise<RomIde
       }
 
       if (result.detectedConsole === 'Wii' || result.detectedConsole === 'GameCube') {
-        const code = header.subarray(0, 6).toString('ascii').replace(/[^A-Za-z0-9]/g, '');
+        // The disc's own header: inside the container for WBFS (its first disc, one 512-byte sector in) and RVZ/WIA.
+        const at = tag === 'WBFS' ? 0x200 : tag.startsWith('RVZ') || tag.startsWith('WIA') ? 0x58 : 0;
+        const disc = header.subarray(at, at + 0x80);
+        const code = disc.subarray(0, 6).toString('ascii').replace(/[^A-Za-z0-9]/g, '');
         if (code.length >= 4) {
+          result.revision = disc[7];
           result.productCode = code;
           result.titleId = code;
           result.discId = code;
         }
-        const discTitle = header.subarray(0x20, 0x60).toString('ascii').replace(/\0/g, '').trim();
+        const discTitle = disc.subarray(0x20, 0x60).toString('ascii').replace(/\0/g, '').trim();
         if (discTitle) result.title = discTitle;
       }
     }
@@ -360,6 +366,7 @@ export async function identifyRom(filePath: string, ext: string): Promise<RomIde
         const rawCode = header.subarray(0xAC, 0xB0).toString('ascii').replace(/[^A-Za-z0-9]/g, '').trim();
         const rawTitle = header.subarray(0xA0, 0xAC).toString('ascii').replace(/\0/g, '').trim();
         if (rawCode.length === 4) {
+          result.revision = header[0xbc];
           result.productCode = rawCode;
           result.titleId = rawCode;
           const fileTitle = path.basename(filePath, path.extname(filePath))

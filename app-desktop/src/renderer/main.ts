@@ -39,10 +39,14 @@ import { renderHomeScreen } from './js/screens/HomeScreen.js';
 import './js/home/homeStrings.js';
 import { preloadBox } from './js/home/openFlow.js';
 import { isInfoOpen, closeInfo } from './js/home/infoSheet.js';
-import { renderPanelPage } from './js/screens/PanelPages.js';
 import { openContextMenuAt } from './js/contextMenu.js';
 import { t, tCount, gamesLabel, applyStaticTranslations } from './js/i18n.js';
 import { EMUFII_ONLINE_ENABLED } from '../shared/online.js';
+import { renderFriendsScreen } from './js/screens/FriendsScreen.js';
+import { initSquad } from './js/squad/store.js';
+import { initSquadOverlay } from './js/squad/overlay.js';
+import { initHomeButton } from './js/squad/homeButton.js';
+import { initPlayerLabels } from './js/players/labels.js';
 import { initOnline, onOnline, getOnline, connected, capivariiFriendsOnline } from './js/online/onlineStore.js';
 import './js/online/onlineStrings.js';
 import { openSettingsView } from './js/screens/SettingsScreen.js';
@@ -120,11 +124,11 @@ function handleShortcuts(e: KeyboardEvent) {
   } else if (mod && e.key.toLowerCase() === 'j') {
     e.preventDefault();
     if (EMUFII_ONLINE_ENABLED) toggleFloatingPanel('join');
-    else store.navigate('sessions');
+    else store.navigate('friends');
   } else if (mod && e.key.toLowerCase() === 'o') {
     e.preventDefault();
     if (EMUFII_ONLINE_ENABLED) toggleFloatingPanel('sessions');
-    else store.navigate('sessions');
+    else store.navigate('friends');
   } else if (e.key === 'F5') {
     e.preventDefault();
     rescanLibrary(true);
@@ -244,10 +248,6 @@ async function bootstrap() {
     sfx.play('click');
     closeFloatingPanel();
     if (target === 'library') store.set({ consoleFilter: 'ALL', searchQuery: '' });
-    if (target === 'sessions' && store.get().activeSession && store.get().currentScreen !== 'session') {
-      store.navigate('session');
-      return;
-    }
     store.navigate(target);
   });
   document.getElementById('railConsoles')?.addEventListener('click', (e) => {
@@ -338,6 +338,10 @@ async function bootstrap() {
       updateRail(store.get());
     });
     initOnline();
+    initPlayerLabels();
+    initSquadOverlay();
+    initHomeButton();
+    initSquad();
     updateOnlinePill();
   }
 
@@ -542,19 +546,6 @@ function updateRail(state: AppState) {
     friendsBadge.classList.toggle('alert', pending > 0);
   }
 
-  const sessionBadge = document.getElementById('railSessionBadge');
-  if (sessionBadge) {
-    const session = state.activeSession;
-    const room = getOnline()?.room;
-    if (!EMUFII_ONLINE_ENABLED) {
-      sessionBadge.hidden = !room;
-      sessionBadge.textContent = room ? String(room.members.length) : '';
-    } else {
-      sessionBadge.hidden = !session;
-      sessionBadge.textContent = session ? (session.code === 'ONLINE' ? 'Live' : session.code) : '';
-    }
-  }
-
   const consolesEl = document.getElementById('railConsoles');
   if (consolesEl) {
     const groups = consoleGroups(state);
@@ -644,9 +635,8 @@ function renderCurrentScreen(screen: ScreenType, fresh = true) {
     case 'home':
       cleanupCurrentScreen = renderHomeScreen(targetView);
       break;
-    case 'sessions':
     case 'friends':
-      cleanupCurrentScreen = renderPanelPage(targetView, screen);
+      cleanupCurrentScreen = renderFriendsScreen(targetView);
       break;
     case 'session':
       cleanupCurrentScreen = renderSessionScreen(targetView) || null;

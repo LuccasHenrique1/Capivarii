@@ -30,12 +30,22 @@ export interface TailscaleView {
   tailnet?: string | null;
   version?: string | null;
   peersOnline: number;
+  /** Moving to another network: the previous one is remembered and can be restored. */
+  canGoBack?: boolean;
+}
+
+/** A network (tailnet) this PC has already signed in to. */
+export interface TailscaleNetwork {
+  id: string;
+  tailnet: string;
+  account: string;
+  selected: boolean;
 }
 
 /** Rede Capivarias: everyone in the same tailnet. Sala aberta: the host shares only this PC (node sharing). */
 export type OnlineMode = 'rede' | 'sala';
 
-export type OnlineConsole = 'Switch' | '3DS' | 'GameCube' | 'Wii' | 'PSP' | 'PS2' | 'DS';
+export type OnlineConsole = 'Switch' | '3DS' | 'GameCube' | 'Wii' | 'PSP' | 'DS';
 
 export interface ConsoleOnlineSupport {
   emulator: string;
@@ -49,6 +59,7 @@ export interface ConsoleOnlineSupport {
   protocol: 'UDP' | 'TCP' | 'TCP/UDP';
 }
 
+// PS2 is not here on purpose: official PCSX2 has no online play (docs/etapa-5-confirmado.md).
 // Host-centric emulators (everyone connects to the host) work in Sala aberta. LAN-style ones need every PC
 // to reach every other PC, which node sharing does not allow, so they stay Rede-only.
 export const ONLINE_SUPPORT: Record<OnlineConsole, ConsoleOnlineSupport> = {
@@ -57,7 +68,6 @@ export const ONLINE_SUPPORT: Record<OnlineConsole, ConsoleOnlineSupport> = {
   GameCube: { emulator: 'Dolphin', rede: true, sala: true, experimental: true, port: 2626, protocol: 'TCP/UDP' },
   Wii: { emulator: 'Dolphin', rede: true, sala: true, experimental: true, port: 2626, protocol: 'TCP/UDP' },
   PSP: { emulator: 'PPSSPP', rede: true, sala: false, experimental: true, port: 27312, protocol: 'TCP/UDP' },
-  PS2: { emulator: 'PCSX2', rede: true, sala: false, experimental: true, port: 19072, protocol: 'UDP' },
   DS: { emulator: 'melonDS', rede: true, sala: false, experimental: true, port: 7064, protocol: 'UDP' },
 };
 
@@ -94,6 +104,19 @@ export interface PresenceDoc {
   status: 'menu' | 'playing';
   game: GameRef | null;
   room: PublicRoom | null;
+  /** Squad id of this app, new every time it opens. Absent in versions without the squad (before 0.4.0). */
+  id?: string | null;
+  squad?: PublicSquad | null;
+}
+
+/** The squad someone is in, as their friends see it. */
+export interface PublicSquad {
+  id: string;
+  /** Who runs it: requests to enter go there. */
+  authority: string;
+  leader: string;
+  leads: boolean;
+  count: number;
 }
 
 export const PRESENCE_PATH = '/capivarii/v1/presence';
@@ -115,6 +138,8 @@ export interface FriendView {
   guest: boolean;
   presence: PresenceDoc | null;
   lastSeen: number | null;
+  /** This person is in another network: they came in through shared machines, or this PC did. */
+  member: boolean;
   fake?: boolean;
 }
 
@@ -171,7 +196,26 @@ export interface OnlineView {
   fakePeer: boolean;
   /** The Windows Firewall may ask about Capivarii the first time the presence server listens. */
   firewallNoticePending: boolean;
+  /** Places in the network. `exact`: Tailscale said so (the owner's PC); otherwise it is what this PC can see. */
+  team: { members: number; limit: number; pending: number; exact: boolean };
+  /** Invitations made on this PC and not used yet, newest first. */
+  sent: { id: string; name: string; kind: 'member' | 'guest'; code: string; at: number }[];
+  /** The invitation being used on this PC. */
+  join: JoinView | null;
 }
+
+export interface JoinView {
+  from: string;
+  kind: 'member' | 'guest';
+  links: number;
+  accepted: number;
+  /** A link is open in the browser, waiting for a click there. */
+  opened: boolean;
+  done: boolean;
+}
+
+/** Users in Tailscale's free plan (docs/etapa-5-confirmado.md). */
+export const MEMBER_LIMIT = 6;
 
 export interface RoomTestStep {
   key: string;

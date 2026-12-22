@@ -27,6 +27,14 @@ export function edenConfigPath(edenExe: string): string {
   return path.join(appData, 'eden', 'config', 'qt-config.ini');
 }
 
+/** Azahar's file, same format. */
+export function azaharConfigPath(exe: string): string {
+  const portable = path.join(path.dirname(exe), 'user');
+  if (fs.existsSync(portable)) return path.join(portable, 'config', 'qt-config.ini');
+  const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+  return path.join(appData, 'Azahar', 'config', 'qt-config.ini');
+}
+
 export function isProcessRunning(imageName: string): Promise<boolean> {
   if (process.platform !== 'win32') return Promise.resolve(false);
   return new Promise((resolve) => {

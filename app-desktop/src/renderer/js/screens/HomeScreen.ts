@@ -3,12 +3,13 @@
 import type { RomItem } from '../../../main/library/scanner.js';
 import { store } from '../state.js';
 import { sfx } from '../sfx.js';
-import { esc, initials } from '../html.js';
-import { t, tCount, getActiveLanguage } from '../i18n.js';
+import { esc } from '../html.js';
+import { t, getActiveLanguage } from '../i18n.js';
 import { nav, type PadButton } from '../navigation.js';
 import { resolveTheme } from '../theme.js';
 import { connected, getOnline, mountLive } from '../online/onlineStore.js';
-import { openInviteModal } from '../online/OnlineUi.js';
+import { playerPill } from '../players/labels.js';
+import { mountHomeSquad } from '../squad/homeSquad.js';
 import { caseOf } from '../shelf3d.js';
 import { openSettingsView } from './SettingsScreen.js';
 import { visibleRoms, romTitle, renderArtwork, romMenu, addRomFolder } from './LibraryScreen.js';
@@ -19,13 +20,16 @@ import { openInfo, closeInfo, isInfoOpen } from '../home/infoSheet.js';
 import { icon, type IconName } from '../home/icons.js';
 
 let selected = 0;
-let zone: 'shelf' | 'dock' = 'shelf';
+type Zone = 'top' | 'shelf' | 'squad' | 'dock';
+let zone: Zone = 'shelf';
+let topSel = 0;
+/** Row and button in the squad's panel. */
+let cell: [number, number] = [0, 0];
 let dockSel = 0;
 
 const DOCK: { icon: IconName; label: string; color: string; run: () => void }[] = [
   { icon: 'users', label: 'home_dock_friends', color: '#ff8a5c', run: () => store.navigate('friends') },
   { icon: 'layout-grid', label: 'home_dock_library', color: '#4cb8f5', run: () => openLibrary() },
-  { icon: 'broadcast', label: 'home_dock_sessions', color: '#b48cff', run: () => store.navigate('sessions') },
   { icon: 'cpu', label: 'home_dock_emulators', color: '#6fcf5a', run: () => openSettingsView('emulators') },
   { icon: 'palette', label: 'home_dock_theme', color: '#f5c242', run: () => toggleTheme() },
   { icon: 'settings', label: 'home_dock_settings', color: '#9aa3ad', run: () => store.navigate('settings') },
@@ -49,36 +53,6 @@ export function recentGames(): RomItem[] {
   return [...played, ...rest].slice(0, 12);
 }
 
-function sessionLine(): string {
-  const view = getOnline();
-  const room = view?.room;
-  if (room) {
-    const mode = t(room.mode === 'sala' ? 'home_mode_sala' : 'home_mode_rede');
-    return `${esc(tCount('home_session_count', room.members.length))} · <span class="home-accent">${esc(mode)}</span>`;
-  }
-  if (connected(view)) {
-    const friends = (view?.friends || []).filter((f) => f.presence).length;
-    return friends
-      ? `${esc(tCount('home_session_friends', friends))} · <span class="home-accent">${esc(t('home_mode_rede'))}</span>`
-      : `${esc(t('home_session_alone'))} · <span class="home-accent">${esc(t('home_mode_rede'))}</span>`;
-  }
-  return esc(t('home_session_alone'));
-}
-
-function avatars(): string {
-  const state = store.get();
-  const view = getOnline();
-  const me = `<span class="home-av" title="${esc(t('home_you'))}">${
-    state.profile.avatarDataUrl ? `<img src="${esc(state.profile.avatarDataUrl)}" alt="" draggable="false">` : initials(state.profile.name || t('home_you'))
-  }${connected(view) ? '<i></i>' : ''}</span>`;
-  const others = (view?.room?.members || [])
-    .filter((m) => !m.self)
-    .slice(0, 5)
-    .map((m) => `<span class="home-av alt" title="${esc(m.name)}">${initials(m.name)}<i></i></span>`)
-    .join('');
-  return me + others;
-}
-
 /** Width / height of the covers already seen, so a redraw starts with the right widths. */
 const seenAspects = new Map<string, number>();
 
@@ -95,12 +69,7 @@ export function renderHomeScreen(container: HTMLElement): () => void {
   container.innerHTML = `
     <div class="home">
       <header class="home-top">
-        <div class="home-people">
-          <span class="home-avs" id="homeAvatars">${avatars()}</span>
-          <button class="home-add" id="homeInvite" aria-label="${esc(t('home_invite'))}" title="${esc(t('home_invite'))}">${icon('plus', 24)}</button>
-          <span class="home-session" id="homeSession">${sessionLine()}</span>
-          <div class="home-pop" id="homePop" role="dialog" aria-label="${esc(t('home_invite_title'))}"></div>
-        </div>
+        <div class="home-people" id="homeSquad"></div>
         <div class="home-status">
           <span class="home-net" id="homeNet"><b></b><span></span></span>
           <span class="home-clock" id="homeClock">--:--</span>
@@ -110,7 +79,7 @@ export function renderHomeScreen(container: HTMLElement): () => void {
       <main class="home-center">
         ${
           games.length
-            ? `<p class="home-gtitle" id="homeTitle"></p>
+            ? `<div class="home-gtitle" id="homeTitle"></div>
                <div class="home-shelf" id="homeShelf" data-own-arrows="x">
                  <div class="home-track" id="homeTrack">
                    ${games
@@ -133,6 +102,8 @@ export function renderHomeScreen(container: HTMLElement): () => void {
         }
       </main>
 
+      <div class="home-squad" id="homeVote"></div>
+
       <div class="home-dockwrap">
         <nav class="home-dock" id="homeDock" aria-label="Menu" data-own-arrows="x">
           ${DOCK.map(
@@ -154,7 +125,24 @@ export function renderHomeScreen(container: HTMLElement): () => void {
   const track = q('#homeTrack');
   const tiles = track ? Array.from(track.children) as HTMLElement[] : [];
   const dockBtns = Array.from(container.querySelectorAll<HTMLElement>('.home-db'));
-  if (!games.length) zone = 'dock';
+  if (!games.length || zone === 'squad' || zone === 'top') zone = games.length ? 'shelf' : 'dock';
+  let ready = false;
+
+  const squad = mountHomeSquad(q('#homeSquad')!, q('#homeVote')!, () => {
+    if (ready) render();
+  });
+  cleanups.push(() => squad.stop());
+  // A label corrected here or by a friend, or databases that just arrived, show up without leaving the Home.
+  let seenRoms = store.get().roms;
+  cleanups.push(
+    store.subscribe(() => {
+      const roms = store.get().roms;
+      if (roms === seenRoms) return;
+      seenRoms = roms;
+      games.forEach((g, i) => (games[i] = roms.find((r) => r.id === g.id) || g));
+      if (ready) render();
+    })
+  );
 
   let shift = 0;
   /** `byMouse`: the row only slides when the clicked game is cut off, so a second click finds it under the pointer. */
@@ -171,15 +159,29 @@ export function renderHomeScreen(container: HTMLElement): () => void {
       track.style.transform = `translateX(${-shift}px)`;
       const title = q('#homeTitle');
       if (title) {
-        title.textContent = zone === 'shelf' ? (games[selected] ? romTitle(games[selected]) : t('home_all_games')) : '';
+        const rom = games[selected];
+        const note = rom ? squad.note(rom) : '';
+        title.innerHTML = zone === 'dock' ? '' : `<span>${esc(rom ? romTitle(rom) : t('home_all_games'))}</span>${rom ? playerPill(rom.players) : ''}${note ? `<small>${esc(note)}</small>` : ''}`;
         title.style.transform = `translateX(${Math.max(0, tile.offsetLeft - shift)}px)`;
       }
     }
+    squad.setFocus(zone === 'dock' ? null : games[selected] || null);
     const label = q('#homeDockLabel');
     if (label) label.textContent = zone === 'dock' ? t(DOCK[dockSel].label) : '';
-    const focusEl = zone === 'shelf' ? tiles[selected] : dockBtns[dockSel];
-    if (focusEl && nav.getModality() !== 'mouse') focusEl.focus({ preventScroll: true });
-    if (sound) zone === 'shelf' ? sfx.synth('nav', selected) : sfx.synth('dock', dockSel);
+    let focusEl: HTMLElement | undefined;
+    if (zone === 'shelf') focusEl = tiles[selected];
+    else if (zone === 'dock') focusEl = dockBtns[dockSel];
+    else if (zone === 'top') focusEl = squad.topButtons()[topSel] || squad.topButtons()[0];
+    else {
+      const rows = squad.rows();
+      const row = rows[Math.min(cell[0], rows.length - 1)];
+      focusEl = row?.[Math.min(cell[1], row.length - 1)];
+    }
+    if (focusEl && nav.getModality() !== 'mouse' && !document.querySelector('.modal-backdrop') && !isBoxOpen() && !isInfoOpen()) {
+      focusEl.focus({ preventScroll: true });
+      if (zone === 'squad') focusEl.scrollIntoView({ block: 'nearest' });
+    }
+    if (sound) zone === 'shelf' ? sfx.synth('nav', selected) : sfx.synth('dock', zone === 'dock' ? dockSel : cell[1]);
   };
 
   const move = (d: number) => {
@@ -189,6 +191,13 @@ export function renderHomeScreen(container: HTMLElement): () => void {
         selected = n;
         render(true);
       }
+    } else if (zone === 'top') {
+      topSel = Math.max(0, Math.min(squad.topButtons().length - 1, topSel + d));
+      render(true);
+    } else if (zone === 'squad') {
+      const row = squad.rows()[cell[0]] || [];
+      cell = [cell[0], Math.max(0, Math.min(row.length - 1, cell[1] + d))];
+      render(true);
     } else {
       const n = Math.max(0, Math.min(DOCK.length - 1, dockSel + d));
       if (n !== dockSel) {
@@ -198,7 +207,27 @@ export function renderHomeScreen(container: HTMLElement): () => void {
     }
   };
 
+  /** Top pill, games, the squad's panel (one step per row), dock. */
+  const climb = (d: 1 | -1) => {
+    const rows = squad.rows().length;
+    if (zone === 'squad' && cell[0] + d >= 0 && cell[0] + d < rows) cell = [cell[0] + d, cell[1]];
+    else {
+      const order = (['top', 'shelf', 'squad', 'dock'] as Zone[]).filter((z) => (z !== 'shelf' || games.length) && (z !== 'squad' || rows));
+      const next = order[order.indexOf(zone) + d];
+      if (!next) return;
+      zone = next;
+      if (zone === 'squad') cell = [d > 0 ? 0 : rows - 1, 0];
+      if (zone === 'top') topSel = 0;
+    }
+    render(true);
+  };
+
   const activate = () => {
+    if (zone === 'top' || zone === 'squad') {
+      const el = document.activeElement as HTMLElement | null;
+      if (el?.closest('#homeSquad, #homeVote')) el.click();
+      return;
+    }
     if (zone === 'dock') {
       sfx.synth('enter');
       DOCK[dockSel].run();
@@ -227,20 +256,11 @@ export function renderHomeScreen(container: HTMLElement): () => void {
       }
       return false;
     }
-    q('#homePop')?.classList.remove('on');
     if (b === 'L') move(-1);
     else if (b === 'R') move(1);
-    else if (b === 'D') {
-      if (zone === 'shelf') {
-        zone = 'dock';
-        render(true);
-      }
-    } else if (b === 'U') {
-      if (zone === 'dock' && games.length) {
-        zone = 'shelf';
-        render(true);
-      }
-    } else if (b === 'A') activate();
+    else if (b === 'D') climb(1);
+    else if (b === 'U') climb(-1);
+    else if (b === 'A') activate();
     else if (b === '+') info();
     else return false; // B: the app's own back
     return true;
@@ -248,6 +268,21 @@ export function renderHomeScreen(container: HTMLElement): () => void {
 
   // Keyboard
   const KEYS: Record<string, PadButton> = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D', Enter: 'A', ' ': 'A', '+': '+', '=': '+', i: '+', I: '+' };
+  // A button reached with Tab or the mouse: the arrows go on from there.
+  const follow = (e: FocusEvent) => {
+    const el = e.target as HTMLElement;
+    const top = squad.topButtons().indexOf(el);
+    if (top >= 0) [zone, topSel] = ['top', top];
+    squad.rows().forEach((row, i) => {
+      if (row.includes(el)) {
+        zone = 'squad';
+        cell = [i, row.indexOf(el)];
+      }
+    });
+  };
+  container.addEventListener('focusin', follow);
+  cleanups.push(() => container.removeEventListener('focusin', follow));
+
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     if ((e.target as HTMLElement)?.closest?.('input, textarea, select, .modal-backdrop, #infoSheet')) {
@@ -313,43 +348,13 @@ export function renderHomeScreen(container: HTMLElement): () => void {
   });
   q('#homeAddGames')?.addEventListener('click', () => addRomFolder());
 
-  // "+": invite popover (etapa-2 invite flow).
-  const pop = q('#homePop')!;
-  const renderPop = () => {
-    const on = connected(getOnline());
-    pop.innerHTML = `
-      <h4>${esc(t('home_invite_title'))}</h4>
-      <p>${esc(on ? t('home_invite_sub') : t('home_invite_offline'))}</p>
-      <button class="btn-primary plate-button" data-act="${on ? 'invite' : 'connect'}">${esc(t(on ? 'home_invite_open' : 'home_invite_connect'))}</button>`;
-    pop.querySelector('[data-act]')?.addEventListener('click', (e) => {
-      pop.classList.remove('on');
-      sfx.synth('enter');
-      if ((e.currentTarget as HTMLElement).dataset.act === 'invite') openInviteModal('rede');
-      else openSettingsView('online');
-    });
-  };
-  q('#homeInvite')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    renderPop();
-    sfx.synth('popUp');
-    pop.classList.toggle('on');
-    if (pop.classList.contains('on')) setTimeout(() => pop.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }), 40);
-  });
-  const outside = (e: MouseEvent) => {
-    if (!pop.contains(e.target as Node)) pop.classList.remove('on');
-  };
-  document.addEventListener('click', outside);
-  cleanups.push(() => document.removeEventListener('click', outside));
-
-  // Session bar and Tailscale status follow the online state.
+  // The online light.
   const net = q('#homeNet')!;
   cleanups.push(
     mountLive(net, (view) => {
       const on = connected(view);
       net.classList.toggle('off', !on);
       net.querySelector('span')!.textContent = t(on ? 'home_ts_on' : 'home_ts_off');
-      q('#homeAvatars')!.innerHTML = avatars();
-      q('#homeSession')!.innerHTML = sessionLine();
     })
   );
 
@@ -390,6 +395,7 @@ export function renderHomeScreen(container: HTMLElement): () => void {
   if (track) ro.observe(track);
   cleanups.push(() => ro.disconnect());
   // Fonts and tile sizes settle a moment after the first paint.
+  ready = true;
   requestAnimationFrame(() => render());
 
   return () => cleanups.forEach((fn) => fn());

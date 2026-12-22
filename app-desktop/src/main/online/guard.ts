@@ -42,10 +42,11 @@ export type CallerVerdict =
  */
 export async function evaluateCaller(
   remoteAddress: string | undefined | null,
-  whois: (ip: string) => Promise<CallerIdentity | null>
+  whois: (ip: string) => Promise<CallerIdentity | null>,
+  allowed: (ip: string) => boolean = isTailscaleIPv4
 ): Promise<CallerVerdict> {
   const ip = normalizeRemote(remoteAddress);
-  if (!isTailscaleIPv4(ip)) return { ok: false, status: 403, reason: `source ${ip || '?'} is not a Tailscale address` };
+  if (!allowed(ip)) return { ok: false, status: 403, reason: `source ${ip || '?'} is not a Tailscale address` };
   const who = await whois(ip);
   if (!who) return { ok: false, status: 403, reason: `source ${ip} is not known to Tailscale` };
   return { ok: true, ip, who };
@@ -120,6 +121,8 @@ function cleanRoom(v: any): PublicRoom | null {
   };
 }
 
+const squadId = (v: unknown): string | null => (typeof v === 'string' && /^[a-z0-9]{8,32}$/.test(v) ? v : null);
+
 /** Validate a presence document received from a peer. Returns null when it is not a Capivarii presence. */
 export function parsePresence(raw: unknown): PresenceDoc | null {
   const v = raw as any;
@@ -134,6 +137,11 @@ export function parsePresence(raw: unknown): PresenceDoc | null {
     status: v.status === 'playing' ? 'playing' : 'menu',
     game: cleanGame(v.game),
     room: cleanRoom(v.room),
+    id: squadId(v.id),
+    squad:
+      squadId(v.squad?.id) && squadId(v.squad.authority)
+        ? { id: v.squad.id, authority: v.squad.authority, leader: cleanText(v.squad.leader, 32), leads: v.squad.leads === true, count: Math.max(1, Math.min(8, Math.floor(Number(v.squad.count)) || 1)) }
+        : null,
   };
 }
 

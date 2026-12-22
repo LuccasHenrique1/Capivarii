@@ -17,7 +17,17 @@ installNetGuard();
 app.setName('Capivarii');
 app.setPath('userData', path.join(app.getPath('appData'), 'Capivarii'));
 // Dev builds only: a separate profile for testing next to an installed Capivarii (compiled out of releases).
-if (__CAPIVARII_DEV__ && process.env.CAPIVARII_USER_DATA) app.setPath('userData', process.env.CAPIVARII_USER_DATA);
+if (__CAPIVARII_DEV__ && process.env.CAPIVARII_USER_DATA) {
+  app.setPath('userData', process.env.CAPIVARII_USER_DATA);
+  // Windows answers these two from the registry, whatever USERPROFILE says: a test must not touch the real ones.
+  if (process.env.USERPROFILE) {
+    app.setPath('home', process.env.USERPROFILE);
+    app.setPath('documents', path.join(process.env.USERPROFILE, 'Documents'));
+    app.setPath('downloads', path.join(process.env.USERPROFILE, 'Downloads'));
+  }
+}
+/** Dev builds only: "x,y,width,height" for the window (scripts/duo.mjs puts the apps side by side). */
+const testWindow = __CAPIVARII_DEV__ ? (process.env.CAPIVARII_TEST_WINDOW || '').split(',').map(Number) : [];
 if (process.platform === 'win32') app.setAppUserModelId('io.github.luccashenrique1.capivarii');
 
 /** Size the interface is drawn for; larger windows magnify it. */
@@ -108,6 +118,8 @@ function createWindow() {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      // Behind a full-screen game the window still has to notice the controller's Home button and the squad.
+      backgroundThrottling: false,
     },
   });
 
@@ -128,8 +140,12 @@ function createWindow() {
   mainWindow.webContents.on('did-finish-load', fitInterface);
 
   mainWindow.once('ready-to-show', () => {
+    if (testWindow.length === 4) {
+      const [x, y, width, height] = testWindow;
+      mainWindow?.setBounds({ x, y, width, height });
+      mainWindow?.showInactive();
+    } else mainWindow?.show();
     fitInterface();
-    mainWindow?.show();
   });
 
   mainWindow.on('maximize', () => {

@@ -6,6 +6,8 @@ import { Storage, ensureSpecialRomDirectory, getSpecialRomDirectory } from './li
 import { scanDirectory, scanFile, detectConsole, RomItem } from './library/scanner.js';
 import { LibraryIndex } from './library/libraryIndex.js';
 import { addPaths } from './library/addPaths.js';
+import { PlayersService, type PlayersDb } from './players/service.js';
+import playersDb from './players/players-db.json' with { type: 'json' };
 import { CoordinatorClient } from './network/coordinator.js';
 import { WireGuardManager } from './network/wireguard.js';
 import { EmulatorManager } from './emulators/manager.js';
@@ -13,9 +15,12 @@ import { EmulatorDownloader } from './emulators/downloader.js';
 import { EMUFII_ONLINE_ENABLED, OnlineDisabledError } from '../shared/online.js';
 import { mainText } from './i18n.js';
 import { OnlineService } from './online/service.js';
+import { SquadService } from './squad/service.js';
+import { gameWindow, notifyInvite } from './squad/window.js';
 import type { HostRequest, JoinRequest, OnlineMode } from '../shared/onlineTypes.js';
 
 let onlineService: OnlineService | null = null;
+let squadService: SquadService | null = null;
 
 function parseSemver(v: string): number[] {
   const clean = (v || '').replace(/^v/i, '').split('-')[0];
@@ -54,10 +59,12 @@ const wireguard = new WireGuardManager();
 
 export function teardownTunnel(): Promise<void> {
   // Capivarii online: close the presence server and any Eden room this app started.
-  onlineService?.stop();
+  const left = squadService?.stop();
   // The Emufii WireGuard tunnel is never brought up, so there is nothing else to tear down.
-  if (!EMUFII_ONLINE_ENABLED) return Promise.resolve();
-  return wireguard.down();
+  return Promise.resolve(left).then(() => {
+    onlineService?.stop();
+    return EMUFII_ONLINE_ENABLED ? wireguard.down() : undefined;
+  });
 }
 
 type PendingUpdate = { downloadUrl: string; assetName: string | null; releaseUrl: string };
@@ -263,6 +270,19 @@ export function setupIpc(
 
   // --- Library Scanning & Metadata ---
   const libraryIndex = new LibraryIndex(app.getPath('userData'));
+
+  // Player labels. The library the window shows is kept here so new data can label it again.
+  let libraryItems: RomItem[] = [];
+  const players = new PlayersService(
+    path.join(app.getPath('userData'), 'players'),
+    playersDb as unknown as PlayersDb,
+    (url, init) => net.fetch(url, init),
+    () => void sendLabels()
+  );
+  const sendLabels = async () => {
+    libraryItems = await players.apply(libraryItems);
+    send('players:update', Object.fromEntries(libraryItems.map((i) => [i.filePath, i.players])));
+  };
   let scannedPaths = new Set<string>();
   safeHandle('library:scan', async () => {
     const cfg = storage.getConfig().settings;
@@ -292,7 +312,9 @@ export function setupIpc(
     }
 
     scannedPaths = new Set(items.map((i) => i.filePath));
-    return libraryIndex.apply(items);
+    libraryItems = await players.apply(libraryIndex.apply(items));
+    squadService?.libraryChanged();
+    return libraryItems;
   });
 
   // Cover art for the 3D cases: the stage needs pixels it can read, and most cover hosts send no CORS
@@ -346,7 +368,7 @@ export function setupIpc(
   const knownRom = (romPath: unknown): romPath is string => typeof romPath === 'string' && scannedPaths.has(romPath);
   const romNow = async (romPath: string): Promise<RomItem | null> => {
     const item = await scanFile(romPath);
-    return item ? libraryIndex.apply([item])[0] : null;
+    return item ? (await players.apply(libraryIndex.apply([item])))[0] : null;
   };
 
   safeHandle('library:pickCover', async (e, romPath: unknown) => {
@@ -382,6 +404,15 @@ export function setupIpc(
     const rom = await romNow(romPath);
     const found = !!rom && !!((await loadArtwork(rom.artworkUrl)) || (await loadArtwork(rom.fallbackArtworkUrl)));
     return { ok: true, rom, found };
+  });
+
+  safeHandle('players:correct', async (_, romPath: unknown, correction: unknown, share: unknown) => {
+    const rom = libraryItems.find((i) => i.filePath === romPath);
+    if (!rom) return { ok: false, code: 'unknown-game' };
+    const saved = players.correct(rom, correction);
+    if (correction !== null && !saved) return { ok: false, code: 'bad-correction' };
+    await sendLabels();
+    return { ok: true, sent: !!saved && share === true && (await squad().shareLabel(rom, saved)) };
   });
 
   safeHandle('library:addDirectory', async (_, dir: string) => {
@@ -649,8 +680,26 @@ export function setupIpc(
   // One service for the main window only (the installer window reuses this IPC setup and needs none of it).
   if (!onLaunchInstalledApp && !onlineService) {
     onlineService = new OnlineService(storage, (channel, payload) => send(channel, payload));
+    squadService = new SquadService({
+      online: onlineService,
+      storage,
+      library: () => libraryItems,
+      receiveLabel: (game, correction, by) => {
+        if (players.receive(game, correction, by)) void sendLabels();
+      },
+      send,
+      window: gameWindow(mainWindow),
+      notify: (leader) => notifyInvite(mainWindow, mainText(lang(), 'squadCalled', { name: leader })),
+    });
     void onlineService.start();
   }
+  const squad = () => {
+    if (!squadService) throw new Error('The squad is not available in this window');
+    return squadService;
+  };
+  safeHandle('squad:getState', () => squad().view());
+  safeHandle('squad:home', () => gameWindow(mainWindow).front());
+  safeHandle('squad:act', (_, action: unknown) => squad().act(action));
   const online = () => {
     if (!onlineService) throw new Error('Online is not available in this window');
     return onlineService;
@@ -662,6 +711,10 @@ export function setupIpc(
   safeHandle('online:refresh', () => online().refreshStatus());
   safeHandle('online:installTailscale', () => online().install());
   safeHandle('online:login', () => online().login());
+  safeHandle('online:networks', () => online().networks());
+  safeHandle('online:switchNetwork', (_, id: unknown) => online().switchNetwork(str(id, 40)));
+  safeHandle('online:joinOtherNetwork', () => online().joinOtherNetwork());
+  safeHandle('online:goBack', () => online().goBack());
   safeHandle('online:openLoginAgain', () => online().openLoginAgain());
   safeHandle('online:openTailscaleApp', () => online().openTailscaleApp());
   safeHandle('online:dismissFirewallNotice', () => online().dismissFirewallNotice());
@@ -695,7 +748,14 @@ export function setupIpc(
   safeHandle('online:testRoom', () => online().testRoom());
   safeHandle('online:saveCredential', (_, raw: unknown) => online().saveCredential(str(raw, 300)));
   safeHandle('online:clearCredential', () => online().clearCredential());
-  safeHandle('online:invite', (_, kind: unknown) => (isMode(kind) ? online().invite(kind) : { ok: false, code: 'bad-request' }));
+  safeHandle('online:createInvite', (_, name: unknown, kind: unknown) => online().createInvite(str(name, 32), kind === 'member' ? 'member' : 'guest'));
+  safeHandle('online:cancelInvite', (_, id: unknown) => online().cancelInvite(str(id, 32)));
+  safeHandle('online:useInvite', (_, code: unknown) => online().useInvite(str(code, 8000)));
+  safeHandle('online:dropInvite', () => online().dropInvite());
+  safeHandle('online:openInvite', () => online().openInvite());
+  safeHandle('online:leaveNetwork', () => online().leaveNetwork());
+  safeHandle('online:refreshTeam', () => online().refreshTeam(true));
+  mainWindow.on('focus', () => onlineService?.windowFocused());
   safeHandle('online:openAdmin', (_, page: unknown) => {
     const pages: Record<string, string> = {
       users: 'https://login.tailscale.com/admin/users',
@@ -708,9 +768,15 @@ export function setupIpc(
   });
 
   // --- Emulators ---
+  EmulatorManager.setOnGameStart(() => {
+    gameWindow(mainWindow).startShortcut();
+    send('emulators:game-started');
+  });
   EmulatorManager.setOnGameExit(() => {
     send('emulators:game-closed');
     onlineService?.onGameExit();
+    squadService?.gameClosed();
+    gameWindow(mainWindow).stopShortcut();
   });
 
   safeHandle('emulators:killActiveGame', () => {
@@ -734,6 +800,8 @@ export function setupIpc(
     return EmulatorDownloader.isDownloaded(consoleType);
   });
   safeHandle('emulators:launchGame', async (_, consoleType, options) => {
+    // Opening a game of one's own leaves the squad's.
+    if (EmulatorManager.active) squadService?.gameClosed();
     const cfg = storage.getConfig();
     const custom = cfg.settings.customEmulatorPaths[consoleType];
     const appRes = app.isPackaged
