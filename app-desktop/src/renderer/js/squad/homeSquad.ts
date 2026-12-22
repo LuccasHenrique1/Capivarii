@@ -130,7 +130,8 @@ export function mountHomeSquad(top: HTMLElement, panel: HTMLElement, changed: ()
   };
   const draw = () => {
     put(top, pill(focus), 'data-top');
-    put(panel, nowPlaying() + vote(), 'data-vote');
+    // With my game open there is nothing to vote on, and its banner needs the room.
+    put(panel, nowPlaying() || vote(), 'data-vote');
     bindCopy(panel);
     panel.closest('.home')?.classList.toggle('squad-on', !!panel.firstChild);
     changed();

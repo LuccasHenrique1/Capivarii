@@ -19,6 +19,7 @@
     "build:dev": "npm run build:stage:if-missing && npm run build:main:dev && npm run build:preload && npm run build:renderer",
     "pack:dev": "npm run build:dev && electron-builder --win --x64 --dir --config.directories.output=release-dev",
     "test:online": "node scripts/test-online.mjs",
+    "test:invites": "node scripts/test-invites.mjs",
     "test:network": "node scripts/test-network.mjs",
     "test:players": "node scripts/test-players.mjs",
     "test:squad": "node scripts/test-squad.mjs",

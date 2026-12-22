@@ -56,6 +56,7 @@ registerTranslations({
     nf_message: 'Bora jogar no Capivarii!\n1. Baixe: {url}\n2. Abra o app, vá em Amigos e cole este código:\n{code}',
     nf_not_owner: 'Quem convida é quem cuida da rede. Se é você, cole a credencial uma vez e pronto.',
     nf_owner_btn: 'Eu cuido da rede',
+    nf_have_code: 'Tenho um convite',
 
     ow_title: 'Cuidar da rede',
     ow_sub: 'Uma vez só: com esta credencial, o Capivarii cria os convites por você.',
@@ -117,6 +118,7 @@ registerTranslations({
     nf_message: "Let's play on Capivarii!\n1. Download: {url}\n2. Open the app, go to Friends and paste this code:\n{code}",
     nf_not_owner: 'Whoever runs the network sends the invitations. If that is you, paste the credential once and you are set.',
     nf_owner_btn: 'I run the network',
+    nf_have_code: 'I have an invitation',
 
     ow_title: 'Run the network',
     ow_sub: 'Just once: with this credential, Capivarii creates the invitations for you.',
@@ -146,14 +148,14 @@ const button = (act: string, text: string, cls = '') => `<button class="sq-btn $
 
 // ------------------------------------------------------------------ first time
 
-function setupHtml(v: OnlineView | null): string {
+function setupHtml(v: OnlineView | null, another: boolean): string {
   const stage = v?.tailscale.stage || 'checking';
   const ts = v?.tailscale;
   const join = v?.join || null;
   const member = join?.kind === 'member';
   const on = connected(v);
   const installed = !['checking', 'not-installed', 'downloading', 'installing'].includes(stage) && !(stage === 'error' && ts?.errorCode?.startsWith('install'));
-  const friends = !!v?.friends.some((f) => !f.mine);
+  const friends = !another && !!v?.friends.some((f) => !f.mine);
   const accepted = join ? join.done : friends;
   const loginSub = stage === 'logging-in' ? t('st_login_wait') : on && ts?.account ? ts.account : t('st_login_sub');
   const steps: { title: string; sub: string; done: boolean }[] = [
@@ -206,7 +208,8 @@ export async function useCode(text: string): Promise<boolean> {
 
 let setupModal: ModalHandle | null = null;
 
-export function openSetup() {
+/** `another`: already online with friends, but here to use one more invitation. */
+export function openSetup(another = false) {
   if (setupModal) return;
   let off = () => {};
   const modal = openModal(`<div class="st"></div>`, {
@@ -222,7 +225,7 @@ export function openSetup() {
   const host = modal.window.querySelector<HTMLElement>('.st')!;
   let last = '';
   off = mountLive(host, (v) => {
-    const html = setupHtml(v);
+    const html = setupHtml(v, another);
     if (html === last) return;
     last = html;
     const typed = host.querySelector<HTMLInputElement>('#stCode')?.value || '';
@@ -295,9 +298,12 @@ export function openNewFriend() {
   const v = getOnline();
   if (!connected(v)) return openSetup();
   if (!v!.credential.saved) {
-    const modal = openModal(`<h2 class="sq-h">${esc(t('nf_title'))}</h2><p>${esc(t('nf_not_owner'))}</p><div class="sq-row"><button class="sq-btn" data-act="no" data-autofocus>${esc(t('sq_ok'))}</button><button class="sq-btn main" data-act="own">${esc(t('nf_owner_btn'))}</button></div>`, { width: 440, label: t('nf_title') });
+    const modal = openModal(`<h2 class="sq-h">${esc(t('nf_title'))}</h2><p>${esc(t('nf_not_owner'))}</p><div class="sq-row"><button class="sq-btn" data-act="no" data-autofocus>${esc(t('nf_have_code'))}</button><button class="sq-btn main" data-act="own">${esc(t('nf_owner_btn'))}</button></div>`, { width: 440, label: t('nf_title') });
     modal.window.classList.add('sq-dialog');
-    modal.window.querySelector('[data-act="no"]')!.addEventListener('click', () => modal.close());
+    modal.window.querySelector('[data-act="no"]')!.addEventListener('click', () => {
+      modal.close();
+      openSetup(true);
+    });
     modal.window.querySelector('[data-act="own"]')!.addEventListener('click', () => {
       modal.close();
       openOwner(openNewFriend);

@@ -218,7 +218,7 @@ async function apiFetch(token: string, method: 'GET' | 'POST' | 'DELETE', route:
       redirect: 'error',
       signal: AbortSignal.timeout(15_000),
     });
-    const text = (await res.text()).slice(0, 64 * 1024);
+    const text = (await res.text()).slice(0, 1024 * 1024);
     return { ok: res.ok, status: res.status, body: text };
   } catch {
     throw new InviteError('network', 'Could not reach api.tailscale.com');

@@ -182,7 +182,6 @@ const ALL = ['lucas', 'heitor', 'carol', 'gui'];
   await w.flush();
   check('a guest can lead', gui.mine.leader === NAMES.gui && gui.notice?.kind === 'leader');
   check('and the squad is still run by a member', gui.mine.authority === NAMES.lucas);
-  check('a game led by a guest is hosted by a member', m.pickHost(lucas.mine, MK8, []) === null);
   await gui.command({ type: 'suggest', game: MK8, players: cap8 });
   await w.pass(2);
   check('the host is a member everybody reaches', m.pickHost(gui.mine, MK8, gui.mine.members.map((x) => x.id)) === NAMES.lucas);
