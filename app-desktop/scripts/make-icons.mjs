@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Draws Capivarii's provisional icon (a rounded caramel "C" on a graphite tile) with no
+// Draws Capivarii's icon (a caramel tile with two small ears and a dark "C", the same logo as
+// the opening screen, .splash-logo in motion.css) with no
 // dependencies, and writes every image electron-builder and the renderer need:
 //   build/icon.png (1024), build/icon.icns (same PNG, as upstream ships it), build/icon.ico
 //   (16-256, PNG-encoded), the NSIS header/sidebar BMPs and src/renderer/assets/logo.png.
@@ -11,12 +12,12 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const CARAMEL = [0xc9, 0x8a, 0x4e];
-const CARAMEL_LIGHT = [0xdd, 0xa4, 0x6a];
+const CARAMEL = [0xe3, 0xa1, 0x5f]; // --accent-bright
+const EAR = [0xc9, 0x81, 0x3f]; // --accent-deep
+const INK = [0x3a, 0x24, 0x10]; // --accent-ink
 const GRAPHITE_TOP = [0x33, 0x35, 0x3a];
 const GRAPHITE_BOTTOM = [0x1f, 0x20, 0x24];
 
-const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 // Signed distance to a rounded square of half-size h and corner radius r (centre at origin).
@@ -26,21 +27,41 @@ function roundedBox(x, y, h, r) {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 }
 
-// Distance to a circular arc of radius R that leaves a gap of +-gap radians around angle 0
-// (the opening of the "C" faces right). Endpoints are round because we measure to points.
-function arcDistance(x, y, R, gap) {
-  const a = Math.atan2(y, x);
-  if (Math.abs(a) >= gap) return Math.abs(Math.hypot(x, y) - R);
-  const ex = R * Math.cos(gap);
-  const ey = R * Math.sin(gap);
-  return Math.min(Math.hypot(x - ex, y - ey), Math.hypot(x - ex, y + ey));
+// Outline of the "C" of the interface font (Rounded M+ ExtraBold), centred, in units of the font size.
+const LETTER_C = [
+  [0.08, 0.375], [0.027, 0.372], [-0.022, 0.364], [-0.067, 0.351], [-0.108, 0.332], [-0.145, 0.308], [-0.178, 0.278], [-0.207, 0.243],
+  [-0.23, 0.204], [-0.248, 0.16], [-0.262, 0.111], [-0.269, 0.058], [-0.272, 0], [-0.269, -0.057], [-0.262, -0.11], [-0.249, -0.158],
+  [-0.232, -0.202], [-0.209, -0.241], [-0.181, -0.277], [-0.149, -0.307], [-0.112, -0.331], [-0.072, -0.35], [-0.028, -0.364], [0.021, -0.372],
+  [0.073, -0.375], [0.098, -0.375], [0.123, -0.374], [0.146, -0.372], [0.168, -0.37], [0.189, -0.367], [0.209, -0.364], [0.217, -0.362],
+  [0.224, -0.36], [0.231, -0.356], [0.237, -0.352], [0.243, -0.346], [0.248, -0.34], [0.253, -0.333], [0.256, -0.326], [0.259, -0.319],
+  [0.261, -0.311], [0.263, -0.303], [0.263, -0.295], [0.263, -0.263], [0.263, -0.256], [0.261, -0.25], [0.259, -0.244], [0.255, -0.239],
+  [0.251, -0.234], [0.246, -0.23], [0.24, -0.226], [0.234, -0.224], [0.228, -0.222], [0.222, -0.222], [0.216, -0.222], [0.209, -0.223],
+  [0.19, -0.228], [0.171, -0.231], [0.151, -0.234], [0.132, -0.236], [0.113, -0.238], [0.093, -0.238], [0.064, -0.236], [0.037, -0.231],
+  [0.013, -0.223], [-0.009, -0.211], [-0.03, -0.196], [-0.048, -0.177], [-0.063, -0.155], [-0.076, -0.13], [-0.085, -0.102], [-0.092, -0.071],
+  [-0.097, -0.037], [-0.098, 0], [-0.096, 0.037], [-0.092, 0.07], [-0.085, 0.101], [-0.074, 0.129], [-0.06, 0.155], [-0.044, 0.177],
+  [-0.025, 0.196], [-0.004, 0.212], [0.019, 0.224], [0.044, 0.233], [0.071, 0.238], [0.1, 0.24], [0.12, 0.24], [0.14, 0.238],
+  [0.159, 0.236], [0.179, 0.233], [0.198, 0.23], [0.217, 0.225], [0.224, 0.224], [0.23, 0.224], [0.236, 0.224], [0.243, 0.226],
+  [0.249, 0.228], [0.255, 0.232], [0.26, 0.236], [0.264, 0.241], [0.268, 0.246], [0.27, 0.252], [0.272, 0.258], [0.272, 0.265],
+  [0.272, 0.295], [0.272, 0.303], [0.27, 0.311], [0.268, 0.319], [0.265, 0.326], [0.261, 0.333], [0.257, 0.34], [0.251, 0.346],
+  [0.245, 0.352], [0.239, 0.356], [0.232, 0.36], [0.225, 0.362], [0.217, 0.364], [0.197, 0.367], [0.176, 0.37], [0.153, 0.372],
+  [0.13, 0.374], [0.105, 0.375],
+];
+function insideLetter(x, y) {
+  if (Math.abs(x) > 0.5 || Math.abs(y) > 0.5) return false;
+  let inside = false;
+  for (let i = 0, j = LETTER_C.length - 1; i < LETTER_C.length; j = i++) {
+    const [xi, yi] = LETTER_C[i];
+    const [xj, yj] = LETTER_C[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
-/**
- * Renders the icon into an RGBA buffer. `tile` false draws the bare "C" on transparent
- * (used inside the installer artwork, which has its own background).
- */
-function renderIcon(size, { tile = true } = {}) {
+const TILE = 1.86; // side of the tile; the canvas goes from -1 to 1
+const TILE_Y = 0.045; // moved down a little to leave room for the ears
+
+/** Renders the icon into an RGBA buffer, transparent around the tile. */
+function renderIcon(size) {
   const out = Buffer.alloc(size * size * 4);
   const ss = size <= 64 ? 4 : 2; // supersampling per axis
   for (let py = 0; py < size; py++) {
@@ -51,20 +72,17 @@ function renderIcon(size, { tile = true } = {}) {
           // Normalised coordinates in [-1, 1].
           const x = ((px + (sx + 0.5) / ss) / size) * 2 - 1;
           const y = ((py + (sy + 0.5) / ss) / size) * 2 - 1;
+          // Position inside the tile, in units of its side, from its centre.
+          const u = x / TILE;
+          const v = (y - TILE_Y) / TILE;
           let col = [0, 0, 0];
           let alpha = 0;
-          if (tile) {
-            const inside = roundedBox(x, y, 0.94, 0.42) <= 0;
-            if (inside) {
-              col = mix(GRAPHITE_TOP, GRAPHITE_BOTTOM, clamp((y + 1) / 2));
-              alpha = 1;
-            }
+          if (Math.hypot(Math.abs(u) - 0.24, v + 0.45) <= 0.1) {
+            col = EAR;
+            alpha = 1;
           }
-          const d = arcDistance(x, y + 0.0, tile ? 0.47 : 0.62, 0.72);
-          const half = tile ? 0.15 : 0.2;
-          if (d <= half) {
-            // A soft top highlight keeps the flat "C" from looking dead at large sizes.
-            col = mix(CARAMEL_LIGHT, CARAMEL, clamp((y + 0.6) / 1.2));
+          if (roundedBox(u, v, 0.5, 0.31) <= 0) {
+            col = insideLetter(u / 0.6, v / 0.6) ? INK : CARAMEL;
             alpha = 1;
           }
           r += col[0] * alpha; g += col[1] * alpha; b += col[2] * alpha; a += alpha;
@@ -164,9 +182,9 @@ function encodeBmp(width, height, pixel) {
   return Buffer.concat([head, data]);
 }
 
-// Composites the bare "C" (size s, top-left ox/oy) over a graphite gradient.
+// Composites the icon (size s, top-left ox/oy) over a graphite gradient.
 function installerArt(width, height, s, ox, oy) {
-  const c = renderIcon(s, { tile: false });
+  const c = renderIcon(s);
   return encodeBmp(width, height, (x, y) => {
     let col = mix(GRAPHITE_TOP, GRAPHITE_BOTTOM, y / (height - 1));
     const lx = x - ox;

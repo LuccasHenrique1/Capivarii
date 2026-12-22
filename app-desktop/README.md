@@ -29,7 +29,7 @@ npm run build:stage   # gera src/renderer/vendor/emufii-stage.js e copia as lice
 npm run dist:win      # instalador NSIS e .exe portátil em release/
 ```
 
-`npm run build` e `npm run dist:win` rodam `build:stage` sozinhos quando o arquivo da estante não existe. O ícone provisório (um "C" caramelo em fundo grafite) é gerado por `node scripts/make-icons.mjs`.
+`npm run build` e `npm run dist:win` rodam `build:stage` sozinhos quando o arquivo da estante não existe. O ícone (um "C" escuro num quadrado caramelo com orelhinhas) é gerado por `node scripts/make-icons.mjs`.
 
 ## Teclado e mouse
 

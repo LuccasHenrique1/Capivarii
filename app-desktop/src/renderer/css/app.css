@@ -4423,7 +4423,6 @@ body.reduce-motion *::after {
 .about-logo {
   width: 52px;
   height: 52px;
-  border-radius: 14px;
 }
 .about-name {
   display: block;
