@@ -1,0 +1,4 @@
+/* Capivarii: the viewer floats over the app's own dimmed Home, so its page is see-through and the app names the game. */
+:root { color-scheme: normal; }
+html, body, body[data-view="single"] { background: transparent !important; }
+header { display: none !important; }

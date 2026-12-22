@@ -68,7 +68,7 @@ export function caseAspect(consoleType: string): number | null {
 const dataUrlCache = new Map<string, Promise<string | null>>();
 
 /** Loads an image and re-encodes it as a data URL (the stage only accepts data URLs). */
-function toDataUrl(url: string | null | undefined): Promise<string | null> {
+export function toDataUrl(url: string | null | undefined): Promise<string | null> {
   if (!url) return Promise.resolve(null);
   if (url.startsWith('data:image/')) return Promise.resolve(url);
   let entry = dataUrlCache.get(url);
@@ -137,4 +137,9 @@ export function createSingleCase(host: HTMLElement, fit: HTMLElement): CaseStage
     console.warn('3D case unavailable', err);
     return null;
   }
+}
+
+/** Aspect ratio of the 3D case for this game's console, or null when it keeps a flat cover. */
+export function caseOf(rom: RomItem): number | null {
+  return hasCase(rom.console) ? caseAspect(rom.console) : null;
 }

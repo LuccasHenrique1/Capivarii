@@ -40,6 +40,12 @@ export const api = {
   library: {
     scan: () => ipcRenderer.invoke('library:scan'),
     addFile: (filePath: string) => ipcRenderer.invoke('library:addFile', filePath),
+    addPaths: (paths: string[]) => ipcRenderer.invoke('library:addPaths', paths),
+    onAddProgress: (callback: (p: { name: string; percent: number }) => void) => {
+      const listener = (_: any, data: any) => callback(data);
+      ipcRenderer.on('library:addProgress', listener);
+      return () => ipcRenderer.removeListener('library:addProgress', listener);
+    },
     removeFile: (filePath: string) => ipcRenderer.invoke('library:removeFile', filePath),
     addDirectory: (dir: string) => ipcRenderer.invoke('library:addDirectory', dir),
     removeDirectory: (dir: string) => ipcRenderer.invoke('library:removeDirectory', dir),

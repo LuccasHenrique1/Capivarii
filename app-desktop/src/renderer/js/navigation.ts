@@ -7,6 +7,11 @@ export interface NavDelegate {
 type Modality = 'mouse' | 'keyboard' | 'gamepad';
 type Direction = 'up' | 'down' | 'left' | 'right';
 
+/** Logical buttons. A confirms, B goes back, + opens Information; L/R/U/D are the d-pad and left stick. */
+export type PadButton = 'A' | 'B' | '+' | 'L' | 'R' | 'U' | 'D';
+/** Handles a button before the generic focus navigation; returns true when it used it. */
+export type PadHook = (button: PadButton) => boolean;
+
 const FOCUSABLE =
   'button:not([disabled]), [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"]), input:not([disabled]):not([type="hidden"]), select, textarea, a[href]';
 
@@ -29,6 +34,11 @@ function activeLayer(): ParentNode {
   if (overlays.length) return overlays[overlays.length - 1];
   const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
   if (dialog) return dialog;
+  // Etapa 3: the Information sheet, then the open box, keep arrow navigation inside them.
+  const sheet = document.querySelector<HTMLElement>('#infoSheet.on');
+  if (sheet) return sheet;
+  const box = document.querySelector<HTMLElement>('#boxOverlay.on');
+  if (box) return box;
   const panel = document.querySelector<HTMLElement>('#floatingCloudPanel.open');
   if (panel && panel.contains(document.activeElement)) return panel;
   return document;
@@ -40,6 +50,40 @@ class NavigationManager {
   private padFrame = 0;
   private prevButtons: boolean[] = [];
   private lastPadMove = 0;
+  private layout: 'nintendo' | 'xbox' = 'nintendo';
+  private hooks: PadHook[] = [];
+  private padListeners = new Set<(connected: boolean) => void>();
+  private padConnected = false;
+
+  /** Nintendo: A is the right face button (index 1), B the bottom one (0). Xbox swaps them. */
+  setLayout(layout: 'nintendo' | 'xbox') {
+    this.layout = layout === 'xbox' ? 'xbox' : 'nintendo';
+  }
+
+  /** Adds a button handler that runs before the generic navigation (the last added runs first). */
+  addPadHook(hook: PadHook): () => void {
+    this.hooks.push(hook);
+    return () => {
+      this.hooks = this.hooks.filter((h) => h !== hook);
+    };
+  }
+
+  onPadChange(listener: (connected: boolean) => void): () => void {
+    this.padListeners.add(listener);
+    listener(this.padConnected);
+    return () => this.padListeners.delete(listener);
+  }
+
+  private setPadConnected(value: boolean) {
+    if (this.padConnected === value) return;
+    this.padConnected = value;
+    this.padListeners.forEach((l) => l(value));
+  }
+
+  private runHooks(button: PadButton): boolean {
+    for (let i = this.hooks.length - 1; i >= 0; i--) if (this.hooks[i](button)) return true;
+    return false;
+  }
 
   init(delegate?: NavDelegate) {
     this.delegate = delegate || null;
@@ -55,6 +99,9 @@ class NavigationManager {
       }
     });
     window.addEventListener('gamepadconnected', () => this.startGamepad());
+    window.addEventListener('gamepaddisconnected', () => {
+      if (!navigator.getGamepads?.().some((p) => p?.connected)) this.setPadConnected(false);
+    });
     if (navigator.getGamepads?.().some((p) => p?.connected)) this.startGamepad();
   }
 
@@ -194,9 +241,13 @@ class NavigationManager {
       if (!pad) {
         this.padFrame = 0;
         this.prevButtons = [];
+        this.setPadConnected(false);
         return;
       }
-      this.readGamepad(pad);
+      this.setPadConnected(true);
+      // Only while Capivarii has focus: a press meant for the emulator must not open another game here.
+      if (document.hasFocus()) this.readGamepad(pad);
+      else this.prevButtons = pad.buttons.map((b) => b.pressed);
       this.padFrame = requestAnimationFrame(poll);
     };
     this.padFrame = requestAnimationFrame(poll);
@@ -220,18 +271,27 @@ class NavigationManager {
 
     if (dir && now - this.lastPadMove > 180) {
       this.setModality('gamepad');
-      this.navigate(dir);
+      const button = ({ up: 'U', down: 'D', left: 'L', right: 'R' } as const)[dir];
+      if (!this.runHooks(button)) this.navigate(dir);
       this.lastPadMove = now;
     }
 
-    if (edge(0)) {
+    const confirm = this.layout === 'xbox' ? 0 : 1;
+    const back = this.layout === 'xbox' ? 1 : 0;
+    if (edge(confirm)) {
       this.setModality('gamepad');
-      const el = document.activeElement as HTMLElement | null;
-      if (el && el !== document.body) el.click();
+      if (!this.runHooks('A')) {
+        const el = document.activeElement as HTMLElement | null;
+        if (el && el !== document.body) el.click();
+      }
     }
-    if (edge(1)) {
+    if (edge(back)) {
       this.setModality('gamepad');
-      this.delegate?.onBack?.();
+      if (!this.runHooks('B')) this.delegate?.onBack?.();
+    }
+    if (edge(9)) {
+      this.setModality('gamepad');
+      this.runHooks('+');
     }
 
     this.prevButtons = pressed;

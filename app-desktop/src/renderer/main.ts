@@ -12,6 +12,7 @@ import {
   getConsoleSlug,
   addRomFiles,
   addRomFolder,
+  addGamePaths,
 } from './js/screens/LibraryScreen.js';
 import { renderSessionScreen } from './js/screens/SessionScreen.js';
 import { renderSettingsScreen, resetSettingsView } from './js/screens/SettingsScreen.js';
@@ -32,7 +33,10 @@ import { closeContextMenu } from './js/contextMenu.js';
 import { toast } from './js/toast.js';
 import { withTransition } from './js/motion.js';
 import { esc } from './js/html.js';
-import { renderGameScreen } from './js/screens/GameScreen.js';
+import { renderHomeScreen } from './js/screens/HomeScreen.js';
+import './js/home/homeStrings.js';
+import { preloadBox } from './js/home/openFlow.js';
+import { isInfoOpen, closeInfo } from './js/home/infoSheet.js';
 import { renderPanelPage } from './js/screens/PanelPages.js';
 import { openContextMenuAt } from './js/contextMenu.js';
 import { t, tCount, gamesLabel, applyStaticTranslations } from './js/i18n.js';
@@ -54,6 +58,10 @@ function goBack() {
     closeFloatingPanel();
     return;
   }
+  if (isInfoOpen()) {
+    closeInfo();
+    return;
+  }
   const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
   if (dialog) {
     sfx.play('click');
@@ -62,18 +70,19 @@ function goBack() {
   }
 
   const state = store.get();
-  if (state.currentScreen === 'session' || state.currentScreen === 'splash') return;
+  if (state.currentScreen === 'session' || state.currentScreen === 'splash' || state.currentScreen === 'home') return;
   if (state.currentScreen === 'library') {
     if (state.searchQuery) {
       store.set({ searchQuery: '' });
+      return;
     } else if (state.consoleFilter !== 'ALL') {
       sfx.play('click');
       store.set({ consoleFilter: 'ALL' });
+      return;
     }
-    return;
   }
-  sfx.play('click');
-  if (!store.goBack()) store.navigate('library');
+  sfx.synth('back');
+  if (!store.goBack()) store.navigate('home');
 }
 
 function toggleSettings() {
@@ -174,32 +183,10 @@ function setupDragAndDrop() {
     overlay?.classList.remove('visible');
     const files = Array.from(e.dataTransfer?.files || []);
     if (files.length === 0) return;
-
-    let added = 0;
-    for (const file of files) {
-      const filePath: string = emuApi.getPathForFile?.(file) || '';
-      if (!filePath) continue;
-      try {
-        const item = await emuApi.library.addFile(filePath);
-        if (item) {
-          added++;
-          continue;
-        }
-        await emuApi.library.removeFile(filePath);
-        await emuApi.library.addDirectory(filePath);
-        added++;
-      } catch {}
-    }
-
-    if (added > 0) {
-      sfx.play('confirm');
-      const config = await emuApi.config.get();
-      store.set({ settings: { ...store.get().settings, ...config.settings } });
-      await rescanLibrary();
-      toast(tCount('added_items', added), 'success', 2500);
-    } else {
-      toast(t('nothing_to_add'), 'info');
-    }
+    // A file dragged out of an archive window has no path on disk: send its name, so the
+    // main process can say it must be unpacked first.
+    const paths = files.map((file) => emuApi.getPathForFile?.(file) || file.name);
+    await addGamePaths(paths);
   });
 }
 
@@ -337,9 +324,11 @@ async function bootstrap() {
   }
 
   sfx.setEnabled(config.settings.soundEffects !== false);
+  sfx.setVolume(config.settings.sfxVolume ?? 0.8);
+  nav.setLayout(config.settings.controllerLayout || 'nintendo');
 
   document.body.dataset.theme = resolveTheme(config.settings.theme || 'dark');
-  document.body.dataset.accent = config.settings.accent || 'teal';
+  document.body.dataset.accent = config.settings.accent || 'caramel';
   document.body.classList.toggle('reduce-motion', config.settings.animations === false);
 
   window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', () => {
@@ -358,6 +347,8 @@ async function bootstrap() {
   updateRail(store.get());
 
   loadMetadataAndScan();
+  // The box viewer loads hidden now, so the first "open game" does not wait for it.
+  setTimeout(() => preloadBox(), 800);
 
   // The Emufii coordinator services stay off for good (src/shared/online.ts). Capivarii online is Tailscale.
   if (EMUFII_ONLINE_ENABLED) {
@@ -393,6 +384,8 @@ async function bootstrap() {
     updateOnlinePill();
     updateThemeToggle();
     document.body.classList.toggle('reduce-motion', state.settings.animations === false);
+    nav.setLayout(state.settings.controllerLayout || 'nintendo');
+    if (state.settings.accent && document.body.dataset.accent !== state.settings.accent) document.body.dataset.accent = state.settings.accent;
 
     const resolvedTheme = resolveTheme(state.settings.theme || 'dark');
     if (resolvedTheme !== document.body.dataset.theme) {
@@ -413,6 +406,8 @@ async function bootstrap() {
       currentRenderedScreen = state.currentScreen;
       const screen = state.currentScreen;
       withTransition(() => renderCurrentScreen(screen), 'screen');
+    } else if (currentRenderedScreen === 'home' && libraryChanged) {
+      renderCurrentScreen('home', false);
     } else if (currentRenderedScreen === 'library' && libraryChanged) {
       // Typing in the search box re-renders on every key: only cross-fade real view changes.
       if (viewChanged) withTransition(() => renderCurrentScreen('library', false));
@@ -501,6 +496,7 @@ function libraryKey(state: AppState): string {
     (s.hiddenConsoles || []).join(','),
     s.hideIncompatible,
     JSON.stringify(s.customTitles || {}),
+    JSON.stringify(s.playHistory || {}),
   ].join('|');
 }
 
@@ -546,7 +542,7 @@ function updateRail(state: AppState) {
   const nameEl = document.getElementById('railProfileName');
   if (nameEl) nameEl.textContent = state.profile.name || t('player');
 
-  const navScreen: Record<string, string> = { game: 'library', session: 'sessions' };
+  const navScreen: Record<string, string> = { session: 'sessions' };
   const activeNav = navScreen[state.currentScreen] || state.currentScreen;
   document.querySelectorAll<HTMLElement>('#railNav [data-nav]').forEach((item) => {
     const active = item.dataset.nav === activeNav;
@@ -584,7 +580,7 @@ function updateRail(state: AppState) {
   const consolesEl = document.getElementById('railConsoles');
   if (consolesEl) {
     const groups = consoleGroups(state);
-    const filter = state.currentScreen === 'library' || state.currentScreen === 'game' ? state.consoleFilter : null;
+    const filter = state.currentScreen === 'library' ? state.consoleFilter : null;
     const key = groups.map((g) => `${g.console}:${g.roms.length}`).join(',') + `|${filter}|${document.body.dataset.theme}`;
     if (consolesEl.dataset.key !== key) {
       consolesEl.dataset.key = key;
@@ -656,7 +652,7 @@ function renderCurrentScreen(screen: ScreenType, fresh = true) {
       currentView.id = 'currentScreenView';
       host.appendChild(currentView);
     }
-    if (screen !== 'library') currentView.innerHTML = '';
+    if (screen !== 'library' && screen !== 'home') currentView.innerHTML = '';
     targetView = currentView;
   }
 
@@ -667,8 +663,8 @@ function renderCurrentScreen(screen: ScreenType, fresh = true) {
     case 'library':
       cleanupCurrentScreen = renderLibraryScreen(targetView) || null;
       break;
-    case 'game':
-      cleanupCurrentScreen = renderGameScreen(targetView) || null;
+    case 'home':
+      cleanupCurrentScreen = renderHomeScreen(targetView);
       break;
     case 'sessions':
     case 'friends':

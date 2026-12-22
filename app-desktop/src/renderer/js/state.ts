@@ -2,7 +2,7 @@ import type { RomItem } from '../../main/library/scanner.js';
 import type { RemoteSession, WgTunnelInfo, FriendsReply } from '../../main/network/coordinator.js';
 import type { FriendRequestItem, SessionInviteEntry } from '../../main/library/storage.js';
 
-export type ScreenType = 'splash' | 'library' | 'game' | 'sessions' | 'friends' | 'session' | 'settings';
+export type ScreenType = 'splash' | 'home' | 'library' | 'sessions' | 'friends' | 'session' | 'settings';
 
 export interface InPanelFriendNotice {
   type: 'request' | 'accepted' | 'invite' | 'online' | 'playing';
@@ -29,7 +29,7 @@ export interface AppState {
     romDirectories: string[];
     romFiles?: string[];
     theme: 'system' | 'light' | 'dark' | 'oled' | 'day' | 'night';
-    accent: 'teal' | 'coral' | 'cyan' | 'purple' | 'green' | 'yellow' | 'red' | 'blue';
+    accent: 'caramel' | 'teal' | 'coral' | 'cyan' | 'purple' | 'green' | 'yellow' | 'red' | 'blue';
     animations: boolean;
     soundEffects: boolean;
     libraryLayout: 'grid' | 'carousel' | 'list';
@@ -52,6 +52,16 @@ export interface AppState {
     notifyFriends: boolean;
     shareLastGame: boolean;
     autoDownloadUpdates: boolean;
+    onlineFirewallNoticeSeen?: boolean;
+    edenCliJoin?: boolean;
+    /** Home: Nintendo layout puts A on the right face button, Xbox on the bottom one. */
+    controllerLayout?: 'nintendo' | 'xbox';
+    /** Opening a game from the Home: the whole box animation, straight to the insert, or none. */
+    openAnimation?: 'full' | 'quick' | 'off';
+    /** Master volume of the interface sounds, 0..1. */
+    sfxVolume?: number;
+    /** romId -> last time it was launched (ms). The Home's "played last" row. */
+    playHistory?: Record<string, number>;
   };
 
   // Real-time Friend Statuses
@@ -98,7 +108,7 @@ class StateStore {
       romDirectories: [],
       romFiles: [],
       theme: 'dark',
-      accent: 'teal',
+      accent: 'caramel',
       animations: true,
       soundEffects: true,
       libraryLayout: 'carousel',

@@ -34,7 +34,7 @@ export interface AppConfig {
     romDirectories: string[];
     romFiles?: string[];
     theme: 'system' | 'light' | 'dark' | 'oled' | 'day' | 'night';
-    accent: 'teal' | 'coral' | 'cyan' | 'purple' | 'green' | 'yellow' | 'red' | 'blue';
+    accent: 'caramel' | 'teal' | 'coral' | 'cyan' | 'purple' | 'green' | 'yellow' | 'red' | 'blue';
     animations: boolean;
     soundEffects: boolean;
     libraryLayout: 'grid' | 'carousel' | 'list';
@@ -61,7 +61,25 @@ export interface AppConfig {
     onlineFirewallNoticeSeen?: boolean;
     /** Capivarii online: join Eden rooms through eden-cli (experimental; separate controller config). */
     edenCliJoin?: boolean;
+    /** Home: Nintendo layout puts A on the right face button, Xbox on the bottom one. */
+    controllerLayout?: 'nintendo' | 'xbox';
+    /** Opening a game from the Home: the whole box animation, straight to the insert, or none. */
+    openAnimation?: 'full' | 'quick' | 'off';
+    /** Master volume of the interface sounds, 0..1. */
+    sfxVolume?: number;
+    /** romId -> last time it was launched (ms). The Home's "played last" row. */
+    playHistory?: Record<string, number>;
   };
+}
+
+/** Keeps the newest 60 well-formed entries of the play history. */
+export function cleanHistory(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object') return {};
+  const entries = Object.entries(raw as Record<string, unknown>)
+    .filter(([k, v]) => typeof k === 'string' && k.length > 0 && k.length <= 2048 && typeof v === 'number' && Number.isFinite(v))
+    .sort((a, b) => (b[1] as number) - (a[1] as number))
+    .slice(0, 60);
+  return Object.fromEntries(entries) as Record<string, number>;
 }
 
 export function getSpecialRomDirectory(): string {
@@ -138,7 +156,15 @@ export class Storage {
 
     // Ensure Special ROM Directory exists and is registered in settings
     const specialRomDir = ensureSpecialRomDirectory();
-    let romDirs: string[] = loaded.settings?.romDirectories || [];
+    // Older builds saved a dropped file (or the bare name of one dragged out of an archive
+    // window) as a folder when it was not a game. Drop those; a missing absolute folder stays,
+    // since it may be on a drive that is not plugged in.
+    const isFile = (p: string) => {
+      try { return fs.statSync(p).isFile(); } catch { return false; }
+    };
+    let romDirs: string[] = (loaded.settings?.romDirectories || []).filter(
+      (d: unknown): d is string => typeof d === 'string' && path.isAbsolute(d) && !isFile(d)
+    );
     if (!romDirs.includes(specialRomDir)) {
       romDirs = [specialRomDir, ...romDirs];
     }
@@ -154,7 +180,7 @@ export class Storage {
       romDirectories: romDirs,
       romFiles: loaded.settings?.romFiles || [],
       theme: (loaded.settings?.theme as any) || 'dark',
-      accent: (loaded.settings?.accent as any) || 'teal',
+      accent: (loaded.settings?.accent as any) || 'caramel',
       animations: loaded.settings?.animations !== false,
       soundEffects: loaded.settings?.soundEffects !== false,
       libraryLayout: loaded.settings?.libraryLayout || 'carousel',
@@ -178,6 +204,14 @@ export class Storage {
       notifyFriends: loaded.settings?.notifyFriends !== false,
       shareLastGame: loaded.settings?.shareLastGame !== false,
       autoDownloadUpdates: loaded.settings?.autoDownloadUpdates !== false,
+      onlineFirewallNoticeSeen: !!loaded.settings?.onlineFirewallNoticeSeen,
+      edenCliJoin: !!loaded.settings?.edenCliJoin,
+      controllerLayout: loaded.settings?.controllerLayout === 'xbox' ? 'xbox' : 'nintendo',
+      openAnimation: (['full', 'quick', 'off'] as const).includes(loaded.settings?.openAnimation as any)
+        ? (loaded.settings!.openAnimation as 'full' | 'quick' | 'off')
+        : 'full',
+      sfxVolume: Number.isFinite(loaded.settings?.sfxVolume) ? Math.min(1, Math.max(0, Number(loaded.settings!.sfxVolume))) : 0.8,
+      playHistory: cleanHistory(loaded.settings?.playHistory),
     };
 
     // Early desktop builds defaulted to the "cyan" accent; the shared default is the Android teal.
@@ -185,7 +219,12 @@ export class Storage {
       settings.accent = 'teal';
     }
 
-    const config: AppConfig = { version: 2, profile, wgKeys, settings };
+    // Etapa 3: the Emufii teal gave way to Capivarii's caramel; a teal that was only the old default moves with it.
+    if ((loaded.version || 1) < 3 && settings.accent === 'teal') {
+      settings.accent = 'caramel';
+    }
+
+    const config: AppConfig = { version: 3, profile, wgKeys, settings };
     this.save(config);
     return config;
   }
@@ -211,6 +250,14 @@ export class Storage {
     this.config.profile = { ...this.config.profile, ...partial };
     this.save();
     return this.config.profile;
+  }
+
+  /** Notes that a game was just launched (Home: "played last"). Keyed by its file path, like a ROM's id. */
+  recordPlayed(romPath: string) {
+    if (typeof romPath !== 'string' || !romPath || romPath.length > 2048) return;
+    const history = { ...(this.config.settings.playHistory || {}), [romPath]: Date.now() };
+    this.config.settings = { ...this.config.settings, playHistory: cleanHistory(history) };
+    this.save();
   }
 
   updateSettings(partial: Partial<AppConfig['settings']>) {

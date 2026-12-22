@@ -10,6 +10,7 @@ import { promptText } from '../dialogs.js';
 import { toast } from '../toast.js';
 import type { RomItem } from '../../../main/library/scanner.js';
 import { hasCase, caseAspect, shelfItemFor, createShelf, createSingleCase } from '../shelf3d.js';
+import { openInfo } from '../home/infoSheet.js';
 
 type Layout = 'grid' | 'carousel' | 'list';
 type ConsoleGroup = { console: string; roms: RomItem[] };
@@ -58,14 +59,14 @@ export function getConsoleFriendlyName(consoleType: string): string {
 }
 
 export const EMUFII_PALETTE: [string, string][] = [
-  ['#3FCFC0', '#0E9C8F'],
+  ['#E3A15F', '#C9813F'],
   ['#EE6FA3', '#C24B7E'],
   ['#6B72E0', '#8E93EC'],
   ['#1FA98B', '#0A4A44'],
   ['#C98A12', '#5A1D3E'],
   ['#5A8FD8', '#6B72E0'],
   ['#F793BC', '#5A1D3E'],
-  ['#5CE0D2', '#0A4A44'],
+  ['#58B8EF', '#2F8FD6'],
   ['#8E93EC', '#5A1D3E'],
   ['#C24B7E', '#0A4A44'],
   ['#0E9C8F', '#5A1D3E'],
@@ -118,7 +119,7 @@ function setLibrarySort(sort: AppState['settings']['librarySort']) {
   store.set({ settings: { ...settings, librarySort: sort } });
 }
 
-function visibleRoms(state: AppState): RomItem[] {
+export function visibleRoms(state: AppState): RomItem[] {
   const { settings } = state;
   return state.roms.filter((r) => {
     if (settings.hiddenRoms.includes(r.id) || isNoise(r)) return false;
@@ -379,24 +380,98 @@ function renderToolbar(state: AppState): string {
 export async function addRomFiles() {
   const emuApi = (window as any).emufii;
   const selected = await emuApi.dialog.selectRomFiles();
-  if (!selected?.length) return;
-  const dirs = store.get().settings.romDirectories || [];
-  const targetDir = dirs[0] || (await emuApi.library.getSpecialRomDirectory())?.path;
-  const res = await emuApi.library.importRomFiles(selected, targetDir);
-  const scanned = await emuApi.library.scan();
-  const config = await emuApi.config.get();
-  store.set({ roms: scanned, settings: { ...store.get().settings, romDirectories: config.settings.romDirectories } });
-  if (res?.count) toast(t('imported_games', { games: gamesLabel(res.count) }), 'success', 2500);
+  if (selected?.length) await addGamePaths(selected);
 }
 
 export async function addRomFolder() {
   const emuApi = (window as any).emufii;
   const selected = await emuApi.dialog.selectDirectory();
-  if (!selected) return;
-  await emuApi.library.addDirectory(selected);
-  const scanned = await emuApi.library.scan();
-  const config = await emuApi.config.get();
-  store.set({ roms: scanned, settings: { ...store.get().settings, romDirectories: config.settings.romDirectories } });
+  if (selected) await addGamePaths([selected]);
+}
+
+type AddOutcome =
+  | { path: string; kind: 'game'; title: string }
+  | { path: string; kind: 'folder' | 'archive'; count: number }
+  | { path: string; kind: 'emptyFolder'; unsupported: string[] }
+  | { path: string; kind: 'unsupported'; ext: string; system: string | null }
+  | { path: string; kind: 'archiveNoGame'; unsupported: string[] }
+  | { path: string; kind: 'missing' }
+  | { path: string; kind: 'error'; message: string };
+
+let adding = false;
+
+/**
+ * Adds game files, folders of games and .7z/.zip archives holding a game (unpacked into the
+ * Capivarii ROMs folder), then says what was added and, for anything that was not, why.
+ */
+export async function addGamePaths(paths: string[]) {
+  const emuApi = (window as any).emufii;
+  if (adding) {
+    toast(t('add_busy'), 'info');
+    return;
+  }
+  adding = true;
+  let progress: ReturnType<typeof toast> | null = null;
+  const stop = emuApi.library.onAddProgress?.((p: { name: string; percent: number }) => {
+    const text = t('add_unpacking', { name: p.name, percent: String(p.percent) });
+    if (p.percent >= 100) {
+      progress?.dismiss();
+      progress = null;
+    } else if (progress) progress.setMessage(text);
+    else progress = toast(text, 'info', 3_600_000);
+  });
+  try {
+    const results: AddOutcome[] = await emuApi.library.addPaths(paths);
+    const added = results.reduce(
+      (n, r) => n + (r.kind === 'game' ? 1 : r.kind === 'folder' || r.kind === 'archive' ? r.count : 0),
+      0
+    );
+    const config = await emuApi.config.get();
+    const scanned = await emuApi.library.scan();
+    store.set({ roms: scanned, settings: { ...store.get().settings, ...config.settings } });
+
+    if (added > 0) {
+      sfx.play('confirm');
+      toast(t('add_done', { games: gamesLabel(added) }), 'success', 3000);
+    }
+    const name = (p: string) => p.split(/[\\/]/).pop() || p;
+    for (const r of results) {
+      if (r.kind === 'unsupported') {
+        toast(
+          r.system ? t('add_other_system', { name: name(r.path), system: r.system }) : t('add_unknown_format', { name: name(r.path), ext: r.ext || '?' }),
+          'error',
+          9000
+        );
+      } else if (r.kind === 'missing') {
+        toast(t('add_missing', { name: name(r.path) || '?' }), 'error', 10000);
+      } else if (r.kind === 'archiveNoGame') {
+        toast(
+          r.unsupported.length ? t('add_archive_other', { name: name(r.path), system: r.unsupported.join(', ') }) : t('add_archive_nogame', { name: name(r.path) }),
+          'error',
+          9000
+        );
+      } else if (r.kind === 'emptyFolder') {
+        toast(
+          r.unsupported.length ? t('add_folder_other', { name: name(r.path), system: r.unsupported.join(', ') }) : t('add_folder_empty', { name: name(r.path) }),
+          'error',
+          9000
+        );
+      } else if (r.kind === 'error') {
+        const why = r.message === 'rar' ? t('add_err_rar') : r.message === 'no7z' ? t('add_err_no7z') : r.message;
+        toast(t('add_error', { name: name(r.path), why }), 'error', 10000);
+      } else if ((r.kind === 'folder' || r.kind === 'archive') && r.count === 0) {
+        toast(t('add_archive_nogame', { name: name(r.path) }), 'error', 9000);
+      }
+    }
+    if (!results.length) toast(t('nothing_to_add'), 'info');
+  } catch (err) {
+    console.error('Add games failed:', err);
+    toast(t('add_error', { name: '', why: String((err as Error)?.message || err) }), 'error');
+  } finally {
+    adding = false;
+    stop?.();
+    (progress as ReturnType<typeof toast> | null)?.dismiss();
+  }
 }
 
 export function romMenu(rom: RomItem): MenuEntry[] {
@@ -704,7 +779,9 @@ export function renderLibraryScreen(container: HTMLElement) {
     const rom = romById(el?.dataset.romId);
     if (!rom) return;
     e.preventDefault();
-    openContextMenu(e.clientX, e.clientY, romMenu(rom));
+    // Etapa 3: right click shows the Information sheet; Shift + right click keeps the quick menu.
+    if (e.shiftKey) openContextMenu(e.clientX, e.clientY, romMenu(rom));
+    else openInfo(rom);
   });
 
   on(viewport, 'keydown', (e: KeyboardEvent) => {
@@ -712,7 +789,10 @@ export function renderLibraryScreen(container: HTMLElement) {
     if (!el) return;
     const rom = romById(el.dataset.romId);
     if (!rom) return;
-    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+    if (e.key === '+' || e.key === '=' || e.key === 'i') {
+      e.preventDefault();
+      openInfo(rom);
+    } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
       e.preventDefault();
       openContextMenuAt(el, romMenu(rom));
     } else if (e.key === 'F2') {

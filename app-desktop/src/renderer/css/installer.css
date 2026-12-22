@@ -25,7 +25,7 @@ body.installer-body {
   background: #0D0A16;
   border-radius: 20px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85), 0 0 50px rgba(63, 207, 192, 0.18);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85), 0 0 50px rgba(227, 161, 95, 0.18);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -205,9 +205,9 @@ body.installer-body {
   font-weight: 800;
   padding: 2px 8px;
   border-radius: 9999px;
-  background: rgba(63, 207, 192, 0.15);
+  background: rgba(227, 161, 95, 0.15);
   color: var(--accent-bright);
-  border: 1px solid rgba(63, 207, 192, 0.3);
+  border: 1px solid rgba(227, 161, 95, 0.3);
   letter-spacing: 0.5px;
 }
 
@@ -554,8 +554,8 @@ body.installer-body {
 }
 
 @keyframes pulse-ring {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(63, 207, 192, 0.4); }
-  50% { transform: scale(1.1); box-shadow: 0 0 0 4px rgba(63, 207, 192, 0); }
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(227, 161, 95, 0.4); }
+  50% { transform: scale(1.1); box-shadow: 0 0 0 4px rgba(227, 161, 95, 0); }
 }
 
 /* Step 3: Complete View */
@@ -578,7 +578,7 @@ body.installer-body {
   justify-content: center;
   color: #0A4A44;
   margin-bottom: 20px;
-  box-shadow: 0 0 40px rgba(63, 207, 192, 0.5), 0 0 70px rgba(16, 185, 129, 0.3);
+  box-shadow: 0 0 40px rgba(227, 161, 95, 0.5), 0 0 70px rgba(16, 185, 129, 0.3);
   animation: pop-bounce 500ms cubic-bezier(0.2, 0.9, 0.3, 1.25);
 }
 

@@ -627,7 +627,7 @@ body[data-theme="light"] .rom-artwork-wrap {
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.5px;
-  background: #221B26;
+  background: #2B2B2B;
   color: #FFFFFF;
   border: 1.5px solid #FFFFFF;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
@@ -2780,8 +2780,8 @@ body[data-theme="light"] .path-clean-row:hover {
   border: 1px solid var(--plate-border);
   box-shadow: inset 0 1px 1px var(--plate-bevel), 0 24px 60px -10px rgba(0, 0, 0, 0.55);
   background-image:
-    radial-gradient(circle at 12% 0%, rgba(238, 111, 163, 0.1) 0%, transparent 45%),
-    radial-gradient(circle at 88% 100%, rgba(63, 207, 192, 0.12) 0%, transparent 50%);
+    radial-gradient(circle at 12% 0%, rgba(227, 161, 95, 0.10) 0%, transparent 45%),
+    radial-gradient(circle at 88% 100%, rgba(88, 184, 239, 0.10) 0%, transparent 50%);
   overflow: hidden;
   display: flex;
   flex-direction: column;

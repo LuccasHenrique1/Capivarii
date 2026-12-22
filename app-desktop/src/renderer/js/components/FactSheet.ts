@@ -7,23 +7,18 @@ import { toast, errorMessage } from '../toast.js';
 import type { RomItem } from '../../../main/library/scanner.js';
 import { t } from '../i18n.js';
 
+/** Etapa 3: "opening a game" means the box (Home flow); its details live in the Information sheet. */
 export function openFactSheet(rom: RomItem) {
-  store.set({ selectedRom: rom });
-  if (store.get().currentScreen !== 'game') store.navigate('game');
+  void import('../home/openFlow.js').then((m) => m.openGame(rom));
 }
 
 let localLaunchBusy = false;
 
-/** Opens the game in its emulator on this PC: no session, no network. */
-export async function playLocal(rom: RomItem) {
-  if (localLaunchBusy) return;
-  localLaunchBusy = true;
+/** Launches the game locally without any toast; the caller tells the user. Updates the play history. */
+export async function launchLocal(rom: RomItem): Promise<{ ok: boolean; emulator?: string; error?: string }> {
   const emuApi = (window as any).emufii;
   const title = store.get().settings.customTitles?.[rom.id] || rom.displayName;
   try {
-    const isReady = await ensureEmulator(rom.console);
-    if (!isReady) return;
-    toast(t('game_launching', { title }), 'info', 2200);
     const res = await emuApi.emulators.launchGame(rom.console, {
       romPath: rom.filePath,
       isHost: true,
@@ -35,11 +30,40 @@ export async function playLocal(rom: RomItem) {
       ps2ElfCrc: rom.ps2ElfCrc,
     });
     if (res?.success) {
-      sfx.play('confirm');
+      void refreshPlayHistory();
       const emulator = String(res.message || '').match(/^Launched (.+?) in Fullscreen/)?.[1] || rom.console;
-      toast(t('game_launched', { title, emulator }), 'success', 3000);
+      return { ok: true, emulator };
+    }
+    return { ok: false, error: res?.message || t('emulator_not_found') };
+  } catch (err: any) {
+    return { ok: false, error: errorMessage(err, t('unknown_error')) };
+  }
+}
+
+/** Pulls the play history the main process keeps, so the Home's "played last" row follows. */
+export async function refreshPlayHistory() {
+  try {
+    const config = await (window as any).emufii.config.get();
+    store.set({ settings: { ...store.get().settings, playHistory: config.settings.playHistory || {} } });
+  } catch {}
+}
+
+/** Opens the game in its emulator on this PC: no session, no network. */
+export async function playLocal(rom: RomItem) {
+  if (localLaunchBusy) return;
+  localLaunchBusy = true;
+  const emuApi = (window as any).emufii;
+  const title = store.get().settings.customTitles?.[rom.id] || rom.displayName;
+  try {
+    const isReady = await ensureEmulator(rom.console);
+    if (!isReady) return;
+    toast(t('game_launching', { title }), 'info', 2200);
+    const res = await launchLocal(rom);
+    if (res.ok) {
+      sfx.play('confirm');
+      toast(t('game_launched', { title, emulator: res.emulator || rom.console }), 'success', 3000);
     } else {
-      toast(t('game_launch_failed', { reason: res?.message || t('emulator_not_found') }), 'error');
+      toast(t('game_launch_failed', { reason: res.error || t('emulator_not_found') }), 'error');
     }
   } catch (err: any) {
     console.error('Local launch failed:', err);

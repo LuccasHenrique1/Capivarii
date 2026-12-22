@@ -33,6 +33,10 @@ const LICENSE_TEXTS: Record<string, { label: string; file: string }> = {
   ccbysa: { label: 'about_license_cc_by_sa', file: './vendor/licenses/CC-BY-SA-4.0.txt' },
   cc0: { label: 'about_license_cc0', file: './vendor/licenses/CC0-1.0.txt' },
   three: { label: 'about_license_three', file: './vendor/licenses/THREE-LICENSE.txt' },
+  box: { label: 'about_license_box', file: './vendor/box/LICENSES.txt' },
+  pdfjs: { label: 'about_license_pdfjs', file: './vendor/box/PDFJS-LICENSE.txt' },
+  tabler: { label: 'about_license_tabler', file: './assets/licenses/TABLER-ICONS-LICENSE.txt' },
+  sevenzip: { label: 'about_license_7zip', file: './assets/licenses/7-ZIP-LICENSE.txt' },
   font: { label: 'about_license_font', file: './assets/fonts/ROUNDED-MPLUS-OFL.txt' },
 };
 
@@ -96,6 +100,7 @@ export function renderSettingsScreen(container: HTMLElement) {
   const emuApi = (window as any).emufii;
 
   const accents: { id: string; name: string; hex: string }[] = [
+    { id: 'caramel', name: t('accent_caramel'), hex: '#E3A15F' },
     { id: 'teal', name: t('accent_teal'), hex: '#3FCFC0' },
     { id: 'coral', name: t('accent_coral'), hex: '#EE6FA3' },
     { id: 'cyan', name: t('accent_cyan'), hex: '#38E1FF' },
@@ -705,6 +710,15 @@ function renderAppearancePage(state: any, accents: any[]): string {
 
       <div class="settings-clean-row">
         <div>
+          <div class="settings-label">${t('home_volume')}</div>
+          <div class="settings-sublabel">${t('home_volume_sub')}</div>
+        </div>
+        <input type="range" class="settings-range" id="rngSfxVolume" min="0" max="100" step="5"
+          value="${Math.round((state.settings.sfxVolume ?? 0.8) * 100)}" aria-label="${t('home_volume')}">
+      </div>
+
+      <div class="settings-clean-row">
+        <div>
           <div class="settings-label">${t('fluid_animations')}</div>
           <div class="settings-sublabel">${t('fluid_animations_sub')}</div>
         </div>
@@ -713,8 +727,39 @@ function renderAppearancePage(state: any, accents: any[]): string {
           <span class="slider"></span>
         </label>
       </div>
+
+      ${settingSegment('openAnimation', state.settings.openAnimation || 'full', 'home_open_anim', 'home_open_anim_sub', [
+        ['full', 'home_open_anim_full'],
+        ['quick', 'home_open_anim_quick'],
+        ['off', 'home_open_anim_off'],
+      ])}
+
+      ${settingSegment('controllerLayout', state.settings.controllerLayout || 'nintendo', 'home_pad_layout', 'home_pad_layout_sub', [
+        ['nintendo', 'home_pad_nintendo'],
+        ['xbox', 'home_pad_xbox'],
+      ])}
     </div>
   `;
+}
+
+/** A row with a segmented choice that writes `settings[key]` (wired in attachDetailListeners by data-setting). */
+function settingSegment(key: string, current: string, labelKey: string, subKey: string, options: [string, string][]): string {
+  return `
+      <div class="settings-clean-row">
+        <div>
+          <div class="settings-label">${t(labelKey)}</div>
+          <div class="settings-sublabel">${t(subKey)}</div>
+        </div>
+        <div class="segmented-control">
+          <span class="segmented-glider"></span>
+          ${options
+            .map(
+              ([value, k]) =>
+                `<button class="segmented-item ${current === value ? 'active' : ''}" data-setting="${key}" data-value="${value}">${t(k)}</button>`
+            )
+            .join('')}
+        </div>
+      </div>`;
 }
 
 // 6. About page: identity, credits (AGPL attribution), licences and updates.
@@ -1287,6 +1332,35 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
       await emuApi.config.updateSettings({ soundEffects: checked });
       sfx.setEnabled(checked);
       store.set({ settings: { ...store.get().settings, soundEffects: checked } });
+    });
+
+    container.querySelector<HTMLInputElement>('#rngSfxVolume')?.addEventListener('input', (e) => {
+      const volume = Number((e.target as HTMLInputElement).value) / 100;
+      sfx.setVolume(volume);
+    });
+    container.querySelector<HTMLInputElement>('#rngSfxVolume')?.addEventListener('change', async (e) => {
+      const volume = Number((e.target as HTMLInputElement).value) / 100;
+      sfx.setVolume(volume);
+      sfx.synth('nav', 3);
+      await emuApi.config.updateSettings({ sfxVolume: volume });
+      store.set({ settings: { ...store.get().settings, sfxVolume: volume } });
+    });
+
+    container.querySelectorAll<HTMLElement>('[data-setting]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (btn.classList.contains('active')) return;
+        sfx.play('toggle');
+        const seg = btn.closest<HTMLElement>('.segmented-control');
+        if (seg) {
+          seg.querySelectorAll('.segmented-item').forEach((i) => i.classList.remove('active'));
+          btn.classList.add('active');
+          updateSegmentedGlider(seg, true);
+        }
+        const key = btn.dataset.setting as 'openAnimation' | 'controllerLayout';
+        const partial = { [key]: btn.dataset.value } as any;
+        await emuApi.config.updateSettings(partial);
+        store.set({ settings: { ...store.get().settings, ...partial } });
+      });
     });
 
     // Animations

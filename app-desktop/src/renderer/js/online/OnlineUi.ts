@@ -39,7 +39,7 @@ const CONSOLE_NAMES: Record<string, string> = {
   DS: 'Nintendo DS',
 };
 
-function errText(code: string, detail?: string): string {
+export function errText(code: string, detail?: string): string {
   const key = `online_err_${code}`;
   const base = t(key);
   return base === key ? `${t('online_err_unexpected')}${detail ? ` (${detail})` : ''}` : detail && code !== 'rom-missing' ? `${base} (${detail})` : base;
@@ -249,7 +249,7 @@ function confirmInstall() {
 
 // ------------------------------------------------------------------ Friends
 
-function friendName(f: FriendView): string {
+export function friendName(f: FriendView): string {
   return f.presence?.name || f.owner || f.device;
 }
 
@@ -811,16 +811,21 @@ function pickRomFor(title: string): Promise<string | null> {
   });
 }
 
-/** Rooms friends are hosting for this game (Game page). */
+/** Friends hosting a room for this game: same console, then the same title ID or (normalized) title. */
+export function roomsForGame(view: OnlineView | null, game: { title: string; console: string; titleId?: string | null }): FriendView[] {
+  const id = (game.titleId || '').toUpperCase();
+  const want = normalize(game.title);
+  return (view?.friends || []).filter((f) => {
+    const r = f.presence?.room;
+    if (!r || r.console !== game.console) return false;
+    return (id && (r.game.titleId || '').toUpperCase() === id) || normalize(r.game.title) === want;
+  });
+}
+
+/** Rooms friends are hosting for this game (Information sheet). */
 export function mountGameRooms(host: HTMLElement, game: { title: string; console: string; titleId?: string | null }): () => void {
   return mountLive(host, (view) => {
-    const id = (game.titleId || '').toUpperCase();
-    const want = normalize(game.title);
-    const rooms = (view?.friends || []).filter((f) => {
-      const r = f.presence?.room;
-      if (!r || r.console !== game.console) return false;
-      return (id && (r.game.titleId || '').toUpperCase() === id) || normalize(r.game.title) === want;
-    });
+    const rooms = roomsForGame(view, game);
     const sig = JSON.stringify(rooms.map((f) => [f.id, f.presence?.room]));
     if (host.dataset.sig === sig) return;
     host.dataset.sig = sig;
