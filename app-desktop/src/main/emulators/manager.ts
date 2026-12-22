@@ -874,14 +874,7 @@ export class EmulatorManager {
         emuInfo = this.detectDolphin(options.customExecutable || undefined);
         break;
       case 'DS':
-        if (options.romPath.toLowerCase().endsWith('.gba') || options.romPath.toLowerCase().endsWith('.agb')) {
-          emuInfo = this.detectMgba(options.customExecutable || undefined);
-          if (!emuInfo.executablePath) {
-            emuInfo = this.detectMelonDs(options.customExecutable || undefined);
-          }
-        } else {
-          emuInfo = this.detectMelonDs(options.customExecutable || undefined);
-        }
+        emuInfo = this.detectMelonDs(options.customExecutable || undefined);
         break;
       case 'GBA':
         emuInfo = this.detectMgba(options.customExecutable || undefined);
@@ -912,13 +905,8 @@ export class EmulatorManager {
 
       switch (consoleType) {
         case 'DS':
-          if (emuInfo.name === 'mGBA') {
-            this.configureMgbaEscape();
-            this.configureMgbaGamepad();
-          } else {
-            this.configureMelonDsEscape();
-            this.configureMelonDsGamepad();
-          }
+          this.configureMelonDsEscape();
+          this.configureMelonDsGamepad();
           args.push('-f', options.romPath);
           break;
         case 'GBA':

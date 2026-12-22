@@ -37,8 +37,7 @@ export interface AppConfig {
     accent: 'caramel' | 'teal' | 'coral' | 'cyan' | 'purple' | 'green' | 'yellow' | 'red' | 'blue';
     animations: boolean;
     soundEffects: boolean;
-    libraryLayout: 'grid' | 'carousel' | 'list';
-    librarySort: 'az' | 'date' | 'console';
+    librarySort: 'az' | 'played' | 'date';
     coordinatorUrl: string;
     customEmulatorPaths: Record<string, string>;
     hiddenRoms: string[];
@@ -183,8 +182,8 @@ export class Storage {
       accent: (loaded.settings?.accent as any) || 'caramel',
       animations: loaded.settings?.animations !== false,
       soundEffects: loaded.settings?.soundEffects !== false,
-      libraryLayout: loaded.settings?.libraryLayout || 'carousel',
-      librarySort: loaded.settings?.librarySort || 'console',
+      // Etapa 4: the Library has one section per console, so the old 'console' order became A-Z.
+      librarySort: (['az', 'played', 'date'] as const).find((s) => s === loaded.settings?.librarySort) || 'az',
       // Etapa 1: no coordinator. Etapa 2 points this at the Tailscale-based backend.
       coordinatorUrl: loaded.settings?.coordinatorUrl || '',
       customEmulatorPaths: loaded.settings?.customEmulatorPaths || {},
@@ -224,7 +223,19 @@ export class Storage {
       settings.accent = 'caramel';
     }
 
-    const config: AppConfig = { version: 3, profile, wgKeys, settings };
+    // Etapa 4: GBA is a console of its own. Its games used to count as DS, so what was set for DS follows them:
+    // a hidden DS keeps them hidden, and an mGBA picked as the "DS emulator" moves to GBA.
+    if ((loaded.version || 1) < 4) {
+      if (settings.hiddenConsoles.includes('DS') && !settings.hiddenConsoles.includes('GBA')) {
+        settings.hiddenConsoles = [...settings.hiddenConsoles, 'GBA'];
+      }
+      const { DS: dsPath, ...otherPaths } = settings.customEmulatorPaths;
+      if (dsPath && !otherPaths.GBA && /^mgba/i.test(path.basename(dsPath))) {
+        settings.customEmulatorPaths = { ...otherPaths, GBA: dsPath };
+      }
+    }
+
+    const config: AppConfig = { version: 4, profile, wgKeys, settings };
     this.save(config);
     return config;
   }

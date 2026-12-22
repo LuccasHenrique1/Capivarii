@@ -6,6 +6,7 @@ type MainKey =
   | 'selectRomFiles'
   | 'selectExecutable'
   | 'selectAvatar'
+  | 'selectCover'
   | 'gameRoms'
   | 'allFiles'
   | 'images'
@@ -23,6 +24,7 @@ const TEXT: Record<'pt-BR' | 'en', Record<MainKey, string>> = {
     selectRomFiles: 'Escolha os arquivos de jogo para importar',
     selectExecutable: 'Escolha o executável do {name}',
     selectAvatar: 'Escolha a foto de perfil',
+    selectCover: 'Escolha a imagem da capa',
     gameRoms: 'Jogos',
     allFiles: 'Todos os arquivos',
     images: 'Imagens',
@@ -39,6 +41,7 @@ const TEXT: Record<'pt-BR' | 'en', Record<MainKey, string>> = {
     selectRomFiles: 'Select game ROM files to import',
     selectExecutable: 'Select {name} executable',
     selectAvatar: 'Select profile picture',
+    selectCover: 'Select the cover image',
     gameRoms: 'Game ROMs',
     allFiles: 'All files',
     images: 'Images',

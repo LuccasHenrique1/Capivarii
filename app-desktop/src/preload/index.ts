@@ -56,6 +56,9 @@ export const api = {
     fetchCompat: () => ipcRenderer.invoke('library:fetchCompat'),
     fetchMeta: () => ipcRenderer.invoke('library:fetchMeta'),
     artworkData: (url: string) => ipcRenderer.invoke('library:artworkData', url),
+    pickCover: (romPath: string) => ipcRenderer.invoke('library:pickCover', romPath),
+    refreshCover: (romPath: string) => ipcRenderer.invoke('library:refreshCover', romPath),
+    removeCover: (romPath: string) => ipcRenderer.invoke('library:removeCover', romPath),
   },
   coordinator: {
     checkHealth: () => ipcRenderer.invoke('coordinator:checkHealth'),

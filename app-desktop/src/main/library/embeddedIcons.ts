@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { pathToFileURL } from 'node:url';
 import type { ConsoleType } from './scanner.js';
 
 /**
@@ -297,7 +298,7 @@ export async function extractEmbeddedRomIcon(
   const iconCacheFile = path.join(cacheDir, `${consoleType.toLowerCase()}_${cacheKey}.png`);
 
   if (fs.existsSync(iconCacheFile)) {
-    return 'file://' + iconCacheFile;
+    return pathToFileURL(iconCacheFile).href;
   }
 
   if (!fs.existsSync(cacheDir)) {
@@ -367,7 +368,7 @@ export async function extractEmbeddedRomIcon(
 
   if (pngBuffer && pngBuffer.length > 0) {
     fs.writeFileSync(iconCacheFile, pngBuffer);
-    return 'file://' + iconCacheFile;
+    return pathToFileURL(iconCacheFile).href;
   }
 
   return null;
@@ -376,11 +377,9 @@ export async function extractEmbeddedRomIcon(
 /**
  * Maps console type to Libretro Thumbnails GitHub repository name.
  */
-export function getLibretroThumbnailsRepo(consoleType: ConsoleType, filename?: string): string | null {
-  if (filename && (filename.toLowerCase().endsWith('.gba') || filename.toLowerCase().endsWith('.agb'))) {
-    return 'Nintendo_-_Game_Boy_Advance';
-  }
+export function getLibretroThumbnailsRepo(consoleType: ConsoleType): string | null {
   const map: Record<ConsoleType, string> = {
+    GBA: 'Nintendo_-_Game_Boy_Advance',
     DS: 'Nintendo_-_Nintendo_DS',
     '3DS': 'Nintendo_-_Nintendo_3DS',
     PSP: 'Sony_-_PlayStation_Portable',
@@ -396,7 +395,7 @@ export function getLibretroThumbnailsRepo(consoleType: ConsoleType, filename?: s
  * Returns the public Libretro Thumbnails URL for a game if available.
  */
 export function getLibretroBoxartUrl(consoleType: ConsoleType, filename: string): string | null {
-  const repo = getLibretroThumbnailsRepo(consoleType, filename);
+  const repo = getLibretroThumbnailsRepo(consoleType);
   if (!repo) return null;
 
   const baseName = filename
@@ -411,11 +410,26 @@ export function getLibretroBoxartUrl(consoleType: ConsoleType, filename: string)
  * Returns a fallback Libretro Thumbnails URL using a sanitized/region fallback.
  */
 export function getLibretroFallbackUrl(consoleType: ConsoleType, filename: string, cleanTitle: string): string | null {
-  const repo = getLibretroThumbnailsRepo(consoleType, filename);
+  const repo = getLibretroThumbnailsRepo(consoleType);
   if (!repo) return null;
 
   const clean = cleanTitle.replace(/&/g, '_').trim();
   return `https://raw.githubusercontent.com/libretro-thumbnails/${repo}/master/Named_Boxarts/${encodeURIComponent(clean + ' (USA)')}.png`;
+}
+
+/** The base game's ID: updates (…800) and DLC (…001+) share its cover. */
+export function switchBaseTitleId(titleId?: string | null): string | null {
+  if (!titleId || !/^01[0-9A-F]{14}$/i.test(titleId)) return null;
+  return (BigInt(`0x${titleId}`) & ~0x1fffn).toString(16).toUpperCase().padStart(16, '0');
+}
+
+/**
+ * Switch cover by Title ID, from the open Nlib API (ghost-land/Nlib-API). GameTDB does have Switch covers, but only
+ * under its own 5-letter codes, which no .nsp or .xci carries.
+ */
+export function getSwitchCoverUrl(titleId?: string | null): string | null {
+  const id = switchBaseTitleId(titleId);
+  return id ? `https://api.nlib.cc/nx/${id}/icon/512/512` : null;
 }
 
 // GameTDB layout, as the Android 3.0 app uses it: DS and 3DS fronts are JPEGs under

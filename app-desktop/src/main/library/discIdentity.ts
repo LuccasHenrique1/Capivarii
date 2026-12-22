@@ -8,7 +8,7 @@ export interface RomIdentity {
   ps2ElfCrc?: string;
   discId?: string;
   hash?: string;
-  detectedConsole?: '3DS' | 'PSP' | 'DS' | 'Switch' | 'GameCube' | 'Wii' | 'PS2';
+  detectedConsole?: '3DS' | 'PSP' | 'DS' | 'Switch' | 'GameCube' | 'Wii' | 'PS2' | 'GBA';
 }
 
 const SECTOR = 2048;
@@ -173,7 +173,12 @@ function readPs2IdentityFromIso(fd: number, pvd: Buffer): { serial: string; elfC
 /**
  * Extract identity and console type from disc/ROM files.
  */
-/** Title ID of an NSP from its ticket name in the PFS0 file table, or null. Reads at most 64 KB. */
+/**
+ * Title ID of an NSP, or null. Reads only the PFS0 file table (up to 64 KB) and, without a ticket, one small XML.
+ * Tickets are named after the rights ID: <16-hex title ID><14 zeros><2-hex key generation>.tik. A file with the game
+ * plus its update and DLC has several, so the base game (…000) wins. The .cnmt.nca names are content hashes and
+ * their insides are encrypted: only the plain .cnmt.xml some dumps carry says the ID.
+ */
 function readNspTitleId(fd: number): string | null {
   try {
     const head = Buffer.alloc(16);
@@ -185,6 +190,8 @@ function readNspTitleId(fd: number): string | null {
     const table = Buffer.alloc(tableSize);
     if (fs.readSync(fd, table, 0, tableSize, 0) !== tableSize) return null;
     const stringsStart = 16 + count * 24;
+    const tickets: string[] = [];
+    const xmlIds: string[] = [];
     for (let i = 0; i < count; i++) {
       const nameOffset = table.readUInt32LE(16 + i * 24 + 16);
       const start = stringsStart + nameOffset;
@@ -192,8 +199,20 @@ function readNspTitleId(fd: number): string | null {
       const end = table.indexOf(0, start);
       const name = table.toString('ascii', start, end < 0 ? tableSize : end);
       const match = name.match(/^([0-9a-fA-F]{16})0{14}[0-9a-fA-F]{2}\.tik$/);
-      if (match) return match[1].toUpperCase();
+      if (match) tickets.push(match[1].toUpperCase());
+      else if (/\.cnmt\.xml$/i.test(name)) {
+        const entry = 16 + i * 24;
+        const size = Number(table.readBigUInt64LE(entry + 8));
+        if (size > 0 && size <= 65536) {
+          const xml = Buffer.alloc(size);
+          fs.readSync(fd, xml, 0, size, tableSize + Number(table.readBigUInt64LE(entry)));
+          const id = xml.toString('utf8').match(/<Id>\s*0x([0-9a-fA-F]{16})\s*<\/Id>/);
+          if (id) xmlIds.push(id[1].toUpperCase());
+        }
+      }
     }
+    const ids = tickets.length ? tickets : xmlIds;
+    return ids.find((id) => id.endsWith('000')) || ids[0] || null;
   } catch {
     // Not a readable PFS0.
   }
@@ -333,12 +352,14 @@ export async function identifyRom(filePath: string, ext: string): Promise<RomIde
 
     // 5. GBA cartridge ROM header
     else if (cleanExt === 'gba' || cleanExt === 'agb' || cleanExt === 'bin') {
-      if (bytesRead >= 0xC0) {
+      // Any file can be called .bin: only one with the cartridge header's fixed byte is a GBA game.
+      const isCartridge = bytesRead >= 0xc0 && header[0xb2] === 0x96;
+      if (cleanExt !== 'bin' || isCartridge) result.detectedConsole = 'GBA';
+      if (cleanExt === 'bin' ? isCartridge : bytesRead >= 0xc0) {
         // GBA header: 0xA0..0xAB (12 bytes title), 0xAC..0xAF (4 bytes game code)
         const rawCode = header.subarray(0xAC, 0xB0).toString('ascii').replace(/[^A-Za-z0-9]/g, '').trim();
         const rawTitle = header.subarray(0xA0, 0xAC).toString('ascii').replace(/\0/g, '').trim();
         if (rawCode.length === 4) {
-          result.detectedConsole = 'DS';
           result.productCode = rawCode;
           result.titleId = rawCode;
           const fileTitle = path.basename(filePath, path.extname(filePath))
@@ -354,14 +375,14 @@ export async function identifyRom(filePath: string, ext: string): Promise<RomIde
     // 6. Nintendo Switch (.xci, .nsp)
     else if (cleanExt === 'xci' || cleanExt === 'nsp') {
       result.detectedConsole = 'Switch';
-      const titleIdMatch = filePath.match(/\[([0-9A-Fa-f]{16})\]/) || filePath.match(/\b(0100[0-9A-Fa-f]{12})\b/);
+      const fileName = path.basename(filePath);
+      const titleIdMatch = fileName.match(/\[([0-9A-Fa-f]{16})\]/) || fileName.match(/(?<![0-9A-Za-z])(0100[0-9A-Fa-f]{12})(?![0-9A-Za-z])/);
       if (titleIdMatch) {
         const id = titleIdMatch[1].toUpperCase();
         result.titleId = id;
         result.productCode = id;
       } else if (cleanExt === 'nsp') {
-        // Many dumps carry no ID in the file name. An NSP is a PFS0 archive whose ticket is named after
-        // the rights ID: <16-hex title ID><14 zeros><2-hex key generation>.tik. Read only the file table.
+        // Many dumps carry no ID in the file name.
         const id = readNspTitleId(fd);
         if (id) {
           result.titleId = id;

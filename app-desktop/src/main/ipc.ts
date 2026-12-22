@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { Storage, ensureSpecialRomDirectory, getSpecialRomDirectory } from './library/storage.js';
 import { scanDirectory, scanFile, detectConsole, RomItem } from './library/scanner.js';
+import { LibraryIndex } from './library/libraryIndex.js';
 import { addPaths } from './library/addPaths.js';
 import { CoordinatorClient } from './network/coordinator.js';
 import { WireGuardManager } from './network/wireguard.js';
@@ -261,6 +262,8 @@ export function setupIpc(
   });
 
   // --- Library Scanning & Metadata ---
+  const libraryIndex = new LibraryIndex(app.getPath('userData'));
+  let scannedPaths = new Set<string>();
   safeHandle('library:scan', async () => {
     const cfg = storage.getConfig().settings;
     const dirs = cfg.romDirectories || [];
@@ -288,15 +291,16 @@ export function setupIpc(
       }
     }
 
-    return items;
+    scannedPaths = new Set(items.map((i) => i.filePath));
+    return libraryIndex.apply(items);
   });
 
   // Cover art for the 3D cases: the stage needs pixels it can read, and most cover hosts send no CORS
   // headers, so the main process fetches the image and hands back a data URL. Only image files from the
   // known cover hosts or the local disk.
-  const ARTWORK_HOSTS = new Set(['art.gametdb.com', 'raw.githubusercontent.com', 'thumbnails.libretro.com']);
+  const ARTWORK_HOSTS = new Set(['art.gametdb.com', 'raw.githubusercontent.com', 'thumbnails.libretro.com', 'api.nlib.cc']);
   const artworkCache = new Map<string, Promise<string | null>>();
-  safeHandle('library:artworkData', async (_, url: string) => {
+  const loadArtwork = async (url: unknown): Promise<string | null> => {
     if (typeof url !== 'string' || url.length > 2048) return null;
     let cached = artworkCache.get(url);
     if (cached) return cached;
@@ -330,8 +334,54 @@ export function setupIpc(
       }
     })();
     artworkCache.set(url, cached);
+    // A miss (offline, host down) is not remembered: the next request tries again.
+    void cached.then((r) => r ?? artworkCache.delete(url));
     if (artworkCache.size > 300) artworkCache.delete(artworkCache.keys().next().value as string);
     return cached;
+  };
+  safeHandle('library:artworkData', (_, url: unknown) => loadArtwork(url));
+
+  // Covers the user manages from the Information sheet. The window only names a game of the last scan; the image
+  // itself is picked in a dialog of the main process.
+  const knownRom = (romPath: unknown): romPath is string => typeof romPath === 'string' && scannedPaths.has(romPath);
+  const romNow = async (romPath: string): Promise<RomItem | null> => {
+    const item = await scanFile(romPath);
+    return item ? libraryIndex.apply([item])[0] : null;
+  };
+
+  safeHandle('library:pickCover', async (e, romPath: unknown) => {
+    if (!knownRom(romPath)) return { ok: false, code: 'unknown-game' };
+    const win = BrowserWindow.fromWebContents(e.sender) || mainWindow;
+    const res = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [{ name: mainText(lang(), 'images'), extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+      title: mainText(lang(), 'selectCover'),
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, code: 'canceled' };
+    const saved = libraryIndex.setCover(romPath, res.filePaths[0]);
+    return saved.ok ? { ok: true, rom: await romNow(romPath) } : saved;
+  });
+
+  safeHandle('library:removeCover', async (_, romPath: unknown) => {
+    if (!knownRom(romPath)) return { ok: false, code: 'unknown-game' };
+    libraryIndex.removeCover(romPath);
+    return { ok: true, rom: await romNow(romPath) };
+  });
+
+  /** Forgets the automatic cover (extracted icon included) and asks its sources again. */
+  safeHandle('library:refreshCover', async (_, romPath: unknown) => {
+    if (!knownRom(romPath)) return { ok: false, code: 'unknown-game' };
+    const before = await scanFile(romPath);
+    const iconsDir = path.join(app.getPath('userData'), 'icons') + path.sep;
+    for (const url of [before?.artworkUrl, before?.fallbackArtworkUrl]) {
+      if (!url?.startsWith('file:')) continue;
+      const file = path.normalize(fileURLToPath(url));
+      if (file.startsWith(iconsDir)) await fs.promises.rm(file, { force: true });
+    }
+    libraryIndex.markRefreshed(romPath);
+    const rom = await romNow(romPath);
+    const found = !!rom && !!((await loadArtwork(rom.artworkUrl)) || (await loadArtwork(rom.fallbackArtworkUrl)));
+    return { ok: true, rom, found };
   });
 
   safeHandle('library:addDirectory', async (_, dir: string) => {

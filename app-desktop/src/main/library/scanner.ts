@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { identifyRom, RomIdentity } from './discIdentity.js';
-import { extractEmbeddedRomIcon, getLibretroBoxartUrl, getLibretroFallbackUrl, getGameTdbUrl, getGameTdbFallbackUrl } from './embeddedIcons.js';
+import { extractEmbeddedRomIcon, getLibretroBoxartUrl, getLibretroFallbackUrl, getGameTdbUrl, getGameTdbFallbackUrl, getSwitchCoverUrl } from './embeddedIcons.js';
 
-export type ConsoleType = '3DS' | 'PSP' | 'DS' | 'Switch' | 'GameCube' | 'Wii' | 'PS2';
+export type ConsoleType = '3DS' | 'PSP' | 'DS' | 'Switch' | 'GameCube' | 'Wii' | 'PS2' | 'GBA';
 
 export interface RomItem {
   id: string;
@@ -21,6 +23,8 @@ export interface RomItem {
   compatNote?: string | null;
   artworkUrl?: string | null;
   fallbackArtworkUrl?: string | null;
+  /** artworkUrl is an image the user picked ("Trocar capa"). */
+  customCover?: boolean;
 }
 
 const CONSOLE_EXTENSIONS: Record<string, ConsoleType> = {
@@ -30,13 +34,14 @@ const CONSOLE_EXTENSIONS: Record<string, ConsoleType> = {
   'cxi': '3DS',
   'cia': '3DS',
   '3dsx': '3DS',
-  // DS & GBA (grouped under Nintendo DS)
+  // DS
   'nds': 'DS',
   'dsi': 'DS',
   'ids': 'DS',
   'srl': 'DS',
-  'gba': 'DS',
-  'agb': 'DS',
+  // GBA
+  'gba': 'GBA',
+  'agb': 'GBA',
   // Switch
   'nsp': 'Switch',
   'xci': 'Switch',
@@ -52,9 +57,9 @@ const CONSOLE_EXTENSIONS: Record<string, ConsoleType> = {
 };
 
 const FOLDER_CONSOLES: Record<string, ConsoleType> = {
-  'gba': 'DS',
-  'gameboyadvance': 'DS',
-  'mgba': 'DS',
+  'gba': 'GBA',
+  'gameboyadvance': 'GBA',
+  'mgba': 'GBA',
   'ps2': 'PS2',
   'playstation2': 'PS2',
   'sonyps2': 'PS2',
@@ -155,7 +160,7 @@ function findLocalArtwork(filePath: string): string | null {
   for (const ext of extensions) {
     const candidate = path.join(dir, base + ext);
     if (fs.existsSync(candidate)) {
-      return 'file://' + candidate;
+      return pathToFileURL(candidate).href;
     }
   }
 
@@ -165,7 +170,7 @@ function findLocalArtwork(filePath: string): string | null {
     for (const ext of extensions) {
       const candidate = path.join(dir, sub, base + ext);
       if (fs.existsSync(candidate)) {
-        return 'file://' + candidate;
+        return pathToFileURL(candidate).href;
       }
     }
   }
@@ -209,12 +214,10 @@ export async function scanFile(filePath: string): Promise<RomItem | null> {
     let artworkUrl = findLocalArtwork(filePath);
     let fallbackArtworkUrl: string | null = null;
 
-    const isGba = ext.toLowerCase() === '.gba' || ext.toLowerCase() === '.agb';
-
     // 2. Official box art from GameTDB (DS, 3DS, GameCube, Wii). The 3D shelf needs a real
     //    front cover; the tiny embedded icon only stands in when GameTDB has nothing or we're offline.
     const tdbId = identity.productCode || identity.titleId;
-    const tdbUrl = !artworkUrl && !isGba ? getGameTdbUrl(consoleType, tdbId) : null;
+    const tdbUrl = !artworkUrl ? getGameTdbUrl(consoleType, tdbId) : null;
 
     // 3. Check embedded ROM icon (3DS SMDH, NDS Banner, PSP ISO)
     if (!artworkUrl) {
@@ -222,7 +225,7 @@ export async function scanFile(filePath: string): Promise<RomItem | null> {
         const { app } = await import('electron');
         const userData = app?.getPath ? app.getPath('userData') : path.join(process.cwd(), '.data');
         const iconsDir = path.join(userData, 'icons');
-        const cacheKey = identity.titleId || identity.productCode || Buffer.from(filePath).toString('hex').slice(0, 16);
+        const cacheKey = identity.titleId || identity.productCode || crypto.createHash('sha1').update(filePath).digest('hex').slice(0, 16);
         artworkUrl = await extractEmbeddedRomIcon(filePath, consoleType, iconsDir, cacheKey);
       } catch {
         // Ignore embedded icon extraction errors
@@ -234,7 +237,13 @@ export async function scanFile(filePath: string): Promise<RomItem | null> {
       artworkUrl = tdbUrl;
     }
 
-    // 4. Libretro Thumbnails URL (for GBA, PSP, PS2, or if GameTDB is unlisted)
+    // 4. Switch: the cover the Nlib API keeps for the Title ID
+    if (!artworkUrl && consoleType === 'Switch') {
+      artworkUrl = getSwitchCoverUrl(identity.titleId);
+      if (artworkUrl) fallbackArtworkUrl = getLibretroBoxartUrl(consoleType, fileName);
+    }
+
+    // 5. Libretro Thumbnails URL (for GBA, PSP, PS2, or if GameTDB is unlisted)
     if (!artworkUrl) {
       artworkUrl = getLibretroBoxartUrl(consoleType, fileName);
       fallbackArtworkUrl = getLibretroFallbackUrl(consoleType, fileName, cleanTitle);
