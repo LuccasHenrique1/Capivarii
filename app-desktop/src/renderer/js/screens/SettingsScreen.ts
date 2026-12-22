@@ -8,6 +8,7 @@ import { resolveTheme } from '../theme.js';
 import { ensureEmulator } from '../components/EmulatorDownloadModal.js';
 import { openUpdateModal } from '../components/UpdateModal.js';
 import { openModal } from '../dialogs.js';
+import { DEFAULT_SFX_VOLUME } from '../../../shared/defaults.js';
 import pkg from '../../../../package.json' with { type: 'json' };
 
 const APP_VERSION: string = (pkg as any).version || '0.2.0';
@@ -640,7 +641,7 @@ function renderAppearancePage(state: any, accents: any[]): string {
           <div class="settings-sublabel">${t('home_volume_sub')}</div>
         </div>
         <input type="range" class="settings-range" id="rngSfxVolume" min="0" max="100" step="5"
-          value="${Math.round((state.settings.sfxVolume ?? 0.8) * 100)}" aria-label="${t('home_volume')}">
+          value="${Math.round((state.settings.sfxVolume ?? DEFAULT_SFX_VOLUME) * 100)}" aria-label="${t('home_volume')}">
       </div>
 
       <div class="settings-clean-row">

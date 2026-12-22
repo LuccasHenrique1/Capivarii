@@ -1,3 +1,5 @@
+import { DEFAULT_SFX_VOLUME } from '../../shared/defaults.js';
+
 export type SfxName = 'hover' | 'click' | 'confirm' | 'pop' | 'notify' | 'toggle' | 'tick';
 
 /** Sounds of the Home and the box, synthesized with Web Audio (from the approved prototype, etapa 3). */
@@ -24,7 +26,7 @@ class SfxEngine {
   private master: GainNode | null = null;
   private buffers: Map<SfxName, AudioBuffer> = new Map();
   private enabled = true;
-  private volume = 0.8;
+  private volume = DEFAULT_SFX_VOLUME;
 
   private soundUrls: Record<SfxName, string> = {
     hover: './assets/sounds/sfx_hover.mp3',
@@ -52,7 +54,7 @@ class SfxEngine {
 
   /** Master volume for every interface sound, 0..1 (Settings › Appearance). */
   setVolume(volume: number) {
-    this.volume = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0.8;
+    this.volume = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_SFX_VOLUME;
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
   }
 

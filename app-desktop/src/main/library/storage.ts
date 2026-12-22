@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { app } from 'electron';
 import { generateFriendCode, isValidFriendCode, normalizeFriendCode } from '../profile/friendCode.js';
+import { DEFAULT_SFX_VOLUME } from '../../shared/defaults.js';
 import { WireGuardManager, WgKeys } from '../network/wireguard.js';
 
 export interface FriendRequestItem {
@@ -209,7 +210,7 @@ export class Storage {
       openAnimation: (['full', 'quick', 'off'] as const).includes(loaded.settings?.openAnimation as any)
         ? (loaded.settings!.openAnimation as 'full' | 'quick' | 'off')
         : 'full',
-      sfxVolume: Number.isFinite(loaded.settings?.sfxVolume) ? Math.min(1, Math.max(0, Number(loaded.settings!.sfxVolume))) : 0.8,
+      sfxVolume: Number.isFinite(loaded.settings?.sfxVolume) ? Math.min(1, Math.max(0, Number(loaded.settings!.sfxVolume))) : DEFAULT_SFX_VOLUME,
       playHistory: cleanHistory(loaded.settings?.playHistory),
     };
 
