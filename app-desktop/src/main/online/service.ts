@@ -20,6 +20,7 @@ import {
   type OnlineMode,
   type OnlineResult,
   type OnlineView,
+  type TailscaleNetwork,
   type PresenceDoc,
   type RoomTestResult,
   type RoomTestStep,
@@ -77,6 +78,8 @@ export class OnlineService {
   private ts: TailscaleView = { stage: 'checking', peersOnline: 0 };
   private status: TsStatus | null = null;
   private busy: 'install' | 'login' | null = null;
+  /** While moving to another network: where to go back to, and how to tell the old connection from the new one. */
+  private moving: { fromId: string | null; nodeId: string; done: boolean } | null = null;
   private presenceCache = new Map<string, { doc: PresenceDoc | null; reachable: boolean; at: number; misses: number }>();
   private visitors = new Map<string, Visitor>();
   private room: RoomState | null = null;
@@ -134,7 +137,7 @@ export class OnlineService {
   view(): OnlineView {
     const settings = this.storage.getConfig().settings as any;
     return {
-      tailscale: { ...this.ts },
+      tailscale: { ...this.ts, canGoBack: !!this.moving?.fromId },
       presence: { listening: this.presence.listening, address: this.presence.address, error: this.presence.error },
       friends: this.friends(),
       room: this.roomView(),
@@ -208,7 +211,12 @@ export class OnlineService {
         message: null,
         progress: null,
       };
-      if (st.backendState === 'Running' && st.self?.ip) {
+      const stillOld = this.busy === 'login' && !!this.moving && !this.moving.done && st.self?.nodeId === this.moving.nodeId;
+      if (st.backendState === 'Running' && st.self?.ip && !stillOld) {
+        if (this.moving) {
+          this.moving = null;
+          this.forgetPeers();
+        }
         if (this.busy === 'login') {
           this.busy = null;
           this.cli.cancelLogin();
@@ -217,9 +225,11 @@ export class OnlineService {
         await this.presence.bind(st.self.ip);
       } else {
         await this.presence.bind(null);
-        if (this.busy === 'login') this.setTs({ ...base, stage: 'logging-in', authUrl: st.authUrl || this.ts.authUrl || null });
+        if (st.backendState === 'NeedsMachineAuth') {
+          this.busy = null;
+          this.setTs({ ...base, stage: 'needs-login', errorCode: 'machine-auth' });
+        } else if (this.busy === 'login') this.setTs({ ...base, stage: 'logging-in', authUrl: st.authUrl || this.ts.authUrl || null });
         else if (st.backendState === 'Stopped') this.setTs({ ...base, stage: 'stopped' });
-        else if (st.backendState === 'NeedsMachineAuth') this.setTs({ ...base, stage: 'needs-login', errorCode: 'machine-auth' });
         else if (st.backendState === 'Starting' || (asleep && Date.now() - this.trayStartedAt < 20_000)) this.setTs({ ...base, stage: 'checking' });
         else this.setTs({ ...base, stage: 'needs-login' });
       }
@@ -276,7 +286,13 @@ export class OnlineService {
           if (this.status?.backendState !== 'NoState') break;
         }
       }
-      const url = await this.cli.login();
+      const url = await this.cli.login((ok) => {
+        if (ok) {
+          if (this.moving) this.moving.done = true;
+          void this.refreshStatus();
+        } else if (this.moving && this.status?.backendState !== 'NeedsMachineAuth') void this.goBack();
+      });
+      if (!url && this.moving) this.moving.done = true;
       if (url) {
         this.setTs({ authUrl: url });
         await shell.openExternal(url);
@@ -284,10 +300,77 @@ export class OnlineService {
       await this.refreshStatus();
       return { ok: true };
     } catch (err: any) {
+      if (this.moving?.fromId) {
+        await this.goBack();
+        return { ok: false, code: 'login', detail: String(err?.message || '') };
+      }
       this.busy = null;
       this.setTs({ stage: 'error', errorCode: 'login', message: String(err?.message || err).slice(0, 200) });
       return { ok: false, code: 'login', detail: String(err?.message || '') };
     }
+  }
+
+  // ---------------------------------------------------------------- networks (tailnets)
+
+  /** Nothing learnt about the devices of one network is valid in another. */
+  private forgetPeers() {
+    this.presenceCache.clear();
+    this.visitors.clear();
+  }
+
+  async networks(): Promise<TailscaleNetwork[]> {
+    try {
+      return await this.cli.networks();
+    } catch {
+      return [];
+    }
+  }
+
+  /** Move to a network this PC already signed in to. */
+  async switchNetwork(id: string): Promise<OnlineResult> {
+    if (this.room) return { ok: false, code: 'in-room' };
+    if (this.busy) return { ok: false, code: 'busy' };
+    const target = (await this.networks()).find((n) => n.id === id);
+    if (!target) return { ok: false, code: 'network' };
+    return this.moveTo(id);
+  }
+
+  private async moveTo(id: string): Promise<OnlineResult> {
+    this.moving = null;
+    this.forgetPeers();
+    this.setTs({ stage: 'checking', authUrl: null, errorCode: null, message: null });
+    let failure = '';
+    try {
+      await this.cli.switchTo(id);
+    } catch (err: any) {
+      failure = String(err?.message || err).slice(0, 200);
+    }
+    for (let i = 0; i < 15; i++) {
+      await this.refreshStatus();
+      if (this.status && !['Starting', 'NoState'].includes(this.status.backendState)) break;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return failure ? { ok: false, code: 'network', detail: failure } : { ok: true };
+  }
+
+  /** Sign in to another network in the browser, remembering this one. */
+  async joinOtherNetwork(): Promise<OnlineResult> {
+    if (this.room) return { ok: false, code: 'in-room' };
+    if (this.busy) return { ok: false, code: 'busy' };
+    const from = (await this.networks()).find((n) => n.selected);
+    // Without a way back a dropped login would leave this PC signed out.
+    if (this.ts.stage === 'connected' && !from) return { ok: false, code: 'network' };
+    if (this.ts.stage === 'connected') this.moving = { fromId: from!.id, nodeId: this.status?.self?.nodeId || '', done: false };
+    return this.login();
+  }
+
+  /** Drop the login to another network and return to the previous one. */
+  async goBack(): Promise<OnlineResult> {
+    const id = this.moving?.fromId;
+    if (!id) return { ok: false, code: 'network' };
+    this.cli.cancelLogin();
+    this.busy = null;
+    return this.moveTo(id);
   }
 
   openLoginAgain() {

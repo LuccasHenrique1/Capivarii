@@ -4,6 +4,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isTailscaleIPv4 } from './guard.js';
+import type { TailscaleNetwork } from '../../shared/onlineTypes.js';
 
 export interface TsPeer {
   nodeId: string;
@@ -135,6 +136,24 @@ export function parseStatus(json: any): TsStatus {
   };
 }
 
+/** `tailscale switch --list`, as JSON or, on versions without --json, as the text table. */
+export function parseNetworks(out: string): TailscaleNetwork[] {
+  const clean = (n: any): TailscaleNetwork => ({ id: str(n.id, 40), tailnet: str(n.tailnet, 120), account: str(n.account, 120), selected: !!n.selected });
+  let list: TailscaleNetwork[];
+  try {
+    const json = JSON.parse(out);
+    list = Array.isArray(json) ? json.map(clean) : [];
+  } catch {
+    list = out
+      .split(/\r?\n/)
+      .slice(1)
+      .map((line) => line.trim().split(/\s{2,}/))
+      .filter((c) => c.length >= 3)
+      .map(([id, tailnet, account]) => clean({ id, tailnet, account: account.replace(/\*$/, ''), selected: account.endsWith('*') }));
+  }
+  return list.filter((n) => /^[\w-]+$/.test(n.id));
+}
+
 export class TailscaleCli {
   private whoisCache = new Map<string, { at: number; value: TsWhois | null }>();
   private loginChild: ChildProcess | null = null;
@@ -181,11 +200,28 @@ export class TailscaleCli {
     await run(this.exe(), ['up'], 20000);
   }
 
+  /** The networks this PC has signed in to. */
+  async networks(): Promise<TailscaleNetwork[]> {
+    const exe = this.exe();
+    const out = await run(exe, ['switch', '--list', '--json']).catch((err) => {
+      if (err instanceof TailscaleDaemonDownError) throw err;
+      return run(exe, ['switch', '--list']);
+    });
+    return parseNetworks(out);
+  }
+
+  async switchTo(id: string): Promise<void> {
+    await run(this.exe(), ['switch', id], 30000);
+    this.whoisCache.clear();
+  }
+
   /**
    * Start an interactive login. Resolves with the login.tailscale.com URL the user must open; the CLI keeps
    * running until the browser login completes (or the timeout), and the status poller sees the result.
+   * It first moves to an empty profile, so a login that is dropped leaves the PC signed out. `onExit` tells how it
+   * ended, unless it was cancelled.
    */
-  login(): Promise<string> {
+  login(onExit?: (ok: boolean) => void): Promise<string> {
     const exe = this.exe();
     this.cancelLogin();
     return new Promise((resolve, reject) => {
@@ -210,7 +246,10 @@ export class TailscaleCli {
         }
       });
       child.on('exit', (code) => {
-        if (this.loginChild === child) this.loginChild = null;
+        if (this.loginChild === child) {
+          this.loginChild = null;
+          if (settled) onExit?.(code === 0);
+        }
         if (!settled) {
           settled = true;
           // Exit 0 without a URL: the node was already logged in (or the login completed at once).

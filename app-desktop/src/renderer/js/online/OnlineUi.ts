@@ -14,9 +14,10 @@ import {
   type MyRoomView,
   type OnlineMode,
   type OnlineView,
+  type TailscaleNetwork,
   type RoomTestResult,
 } from '../../../shared/onlineTypes.js';
-import { connected, getOnline, mountLive, onlineApi, setOnline } from './onlineStore.js';
+import { connected, getOnline, mountLive, onOnline, onlineApi, setOnline } from './onlineStore.js';
 
 type Rom = {
   id: string;
@@ -91,6 +92,9 @@ function avatar(f: { name: string; avatar?: string | null }, size = 40): string 
 
 // ------------------------------------------------------------------ Tailscale wizard
 
+const networkButton = () => `<button class="btn-secondary plate-button" data-act="network">${t('ol_net_switch')}</button>`;
+const goBackButton = () => `<button class="btn-secondary plate-button" data-act="go-back">${t('ol_net_back')}</button>`;
+
 export function renderWizard(view: OnlineView | null, opts: { compact?: boolean } = {}): string {
   const ts = view?.tailscale;
   const stage = ts?.stage || 'checking';
@@ -135,18 +139,21 @@ export function renderWizard(view: OnlineView | null, opts: { compact?: boolean 
     case 'needs-login':
       tone = 'warn';
       body = `<p>${ts?.errorCode === 'machine-auth' ? t('ol_wiz_machine_auth') : t('ol_wiz_needs_login')}</p><p class="ol-note">${t('ol_wiz_own_account')}</p>`;
-      actions = `<button class="btn-primary plate-button" data-act="login" data-autofocus>${t('ol_wiz_login_btn')}</button>`;
+      actions = `<button class="btn-primary plate-button" data-act="login" data-autofocus>${t('ol_wiz_login_btn')}</button>
+        ${ts?.canGoBack ? goBackButton() : networkButton()}`;
       break;
     case 'logging-in':
       tone = 'busy';
-      body = `<p>${t('ol_wiz_logging_in')}</p><p class="ol-note">${t('ol_wiz_own_account')}</p>`;
+      body = `<p>${t(ts?.canGoBack ? 'ol_net_picking' : 'ol_wiz_logging_in')}</p><p class="ol-note">${t('ol_wiz_own_account')}</p>`;
       actions = `${ts?.authUrl ? `<button class="btn-secondary plate-button" data-act="open-again">${t('ol_wiz_open_again')}</button>` : ''}
-        <button class="btn-secondary plate-button" data-act="login">${t('ol_wiz_retry')}</button>`;
+        <button class="btn-secondary plate-button" data-act="login">${t('ol_wiz_retry')}</button>
+        ${ts?.canGoBack ? goBackButton() : ''}`;
       break;
     case 'connected':
       tone = 'ok';
       body = `<p class="ol-connected-line"><strong>${t('ol_wiz_connected')}</strong> · ${esc(t('ol_wiz_connected_sub', { device: ts?.deviceName || '?', ip: ts?.selfIp || '?' }))}</p>
         ${ts?.account ? `<p class="ol-muted">${esc(t('ol_wiz_account', { account: ts.account }))}</p>` : ''}
+        ${ts?.tailnet ? `<p class="ol-muted">${esc(t('ol_net_label', { name: ts.tailnet }))}</p>` : ''}
         <p class="ol-muted">${esc(tCount('ol_wiz_peers', ts?.peersOnline || 0))}</p>
         ${
           view?.presence.listening
@@ -155,7 +162,7 @@ export function renderWizard(view: OnlineView | null, opts: { compact?: boolean 
             ? `<p class="ol-error">${esc(t('ol_presence_error', { error: view.presence.error }))}</p>`
             : ''
         }`;
-      actions = `<button class="btn-secondary plate-button" data-act="refresh">${t('ol_wiz_refresh')}</button>`;
+      actions = `<button class="btn-secondary plate-button" data-act="refresh">${t('ol_wiz_refresh')}</button>${networkButton()}`;
       break;
     case 'error':
       tone = 'error';
@@ -208,6 +215,13 @@ export function bindWizard(root: HTMLElement) {
           if (!res?.ok && res?.code) toast(t(`ts_err_${res.code}`), 'error');
           break;
         }
+        case 'network':
+          void openNetworkModal();
+          break;
+        case 'go-back':
+          movingFrom = null;
+          showNetworkError(await api.goBack());
+          break;
         case 'open-again':
           api.openLoginAgain();
           break;
@@ -217,6 +231,57 @@ export function bindWizard(root: HTMLElement) {
       }
     })
   );
+}
+
+function showNetworkError(res: any) {
+  if (res && !res.ok && res.code) toast(t(`ts_err_${res.code}`), 'error');
+}
+
+/** The network this PC was on when the user asked to join another one, to say how it ended. */
+let movingFrom: string | null = null;
+let leftOld = false;
+onOnline((view) => {
+  if (view.tailscale.stage !== 'connected') leftOld = true;
+  const name = view.tailscale.tailnet;
+  if (movingFrom === null || !leftOld || view.tailscale.stage !== 'connected' || view.tailscale.canGoBack || !name) return;
+  const same = name === movingFrom;
+  movingFrom = null;
+  toast(t(same ? 'ol_net_same' : 'ol_net_moved', { name }), same ? 'info' : 'success', same ? 9000 : 4000);
+});
+
+export async function openNetworkModal() {
+  const api = onlineApi();
+  const list: TailscaleNetwork[] = (await api.networks()) || [];
+  const signedIn = connected(getOnline());
+  const modal = openModal(
+    `<h3 class="modal-title">${t('ol_net_title')}</h3>
+     <p class="modal-desc">${t('ol_net_body')}</p>
+     <div class="ol-net-list">${list
+       .map(
+         (n) => `<div class="ol-net"><div><strong>${esc(n.tailnet)}</strong>${n.account !== n.tailnet ? `<small>${esc(n.account)}</small>` : ''}</div>
+           ${n.selected && signedIn ? `<span class="ol-badge">${t('ol_net_current')}</span>` : `<button class="btn-secondary plate-button" data-net="${esc(n.id)}">${t('ol_net_use')}</button>`}</div>`
+       )
+       .join('')}</div>
+     <h4 class="ol-sub">${t('ol_net_other_title')}</h4>
+     <p class="ol-muted">${t('ol_net_other_body')}</p>
+     <div class="modal-actions">
+       <button class="btn-secondary plate-button" data-action="cancel">${esc(t('cancel'))}</button>
+       <button class="btn-primary plate-button" data-action="ok" data-autofocus>${t('ol_net_other_btn')}</button>
+     </div>`,
+    { width: 500, label: t('ol_net_title') }
+  );
+  const go = async (action: () => Promise<any>) => {
+    sfx.play('confirm');
+    modal.close();
+    leftOld = false;
+    movingFrom = connected(getOnline()) ? getOnline()?.tailscale.tailnet || null : null;
+    const res = await action();
+    if (!res?.ok) movingFrom = null;
+    showNetworkError(res);
+  };
+  modal.window.querySelector('[data-action="cancel"]')?.addEventListener('click', () => modal.close());
+  modal.window.querySelector('[data-action="ok"]')?.addEventListener('click', () => go(() => api.joinOtherNetwork()));
+  modal.window.querySelectorAll<HTMLElement>('[data-net]').forEach((b) => b.addEventListener('click', () => go(() => api.switchNetwork(b.dataset.net))));
 }
 
 function confirmInstall() {
@@ -328,8 +393,13 @@ export function mountFriendsPage(host: HTMLElement): () => void {
     host.innerHTML = `
       ${connected(view) ? '' : renderWizard(view, { compact: true })}
       <div class="ol-toolbar">
-        <span class="ol-muted">${esc(tCount('ol_pill_friends', friends.filter((f) => f.presence && !f.mine).length))}</span>
-        <button class="btn-primary plate-button" data-act="invite">${t('ol_friends_invite')}</button>
+        <span class="ol-muted">${esc(tCount('ol_pill_friends', friends.filter((f) => f.presence && !f.mine).length))}${
+          connected(view) && view?.tailscale.tailnet ? ` · ${esc(t('ol_net_label', { name: view.tailscale.tailnet }))}` : ''
+        }</span>
+        <div class="ol-toolbar-actions">
+          ${connected(view) ? `<button class="btn-secondary plate-button" data-act="network">${t('ol_net_switch')}</button>` : ''}
+          <button class="btn-primary plate-button" data-act="invite">${t('ol_friends_invite')}</button>
+        </div>
       </div>
       ${
         friends.length === 0
@@ -341,6 +411,10 @@ export function mountFriendsPage(host: HTMLElement): () => void {
       }`;
     bindWizard(host);
     bindJoin(host, view);
+    host.querySelector('.ol-toolbar [data-act="network"]')?.addEventListener('click', () => {
+      sfx.play('click');
+      void openNetworkModal();
+    });
     host.querySelector('[data-act="invite"]')?.addEventListener('click', () => {
       sfx.play('click');
       openInviteModal();

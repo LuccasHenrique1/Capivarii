@@ -30,6 +30,16 @@ export interface TailscaleView {
   tailnet?: string | null;
   version?: string | null;
   peersOnline: number;
+  /** Moving to another network: the previous one is remembered and can be restored. */
+  canGoBack?: boolean;
+}
+
+/** A network (tailnet) this PC has already signed in to. */
+export interface TailscaleNetwork {
+  id: string;
+  tailnet: string;
+  account: string;
+  selected: boolean;
 }
 
 /** Rede Capivarias: everyone in the same tailnet. Sala aberta: the host shares only this PC (node sharing). */

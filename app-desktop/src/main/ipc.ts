@@ -662,6 +662,10 @@ export function setupIpc(
   safeHandle('online:refresh', () => online().refreshStatus());
   safeHandle('online:installTailscale', () => online().install());
   safeHandle('online:login', () => online().login());
+  safeHandle('online:networks', () => online().networks());
+  safeHandle('online:switchNetwork', (_, id: unknown) => online().switchNetwork(str(id, 40)));
+  safeHandle('online:joinOtherNetwork', () => online().joinOtherNetwork());
+  safeHandle('online:goBack', () => online().goBack());
   safeHandle('online:openLoginAgain', () => online().openLoginAgain());
   safeHandle('online:openTailscaleApp', () => online().openTailscaleApp());
   safeHandle('online:dismissFirewallNotice', () => online().dismissFirewallNotice());

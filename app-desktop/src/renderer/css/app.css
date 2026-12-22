@@ -4339,6 +4339,12 @@ body.reduce-motion *::after {
 .ol-callout p { margin: 4px 0 10px; color: var(--ink-secondary); font-size: 13px; line-height: 1.5; }
 
 .ol-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.ol-toolbar-actions { display: flex; gap: 10px; flex-shrink: 0; }
+.ol-net-list { display: grid; gap: 8px; margin: 4px 0; }
+.ol-net-list ~ .ol-sub, .ol-net-list ~ .ol-muted { margin: 0; }
+.ol-net { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-md); border: 1px solid var(--plate-border); background: var(--plate-bg); color: var(--ink-primary); }
+.ol-net > div { min-width: 0; overflow-wrap: anywhere; }
+.ol-net small { display: block; color: var(--ink-secondary); }
 .ol-group-title { margin: 18px 0 8px; font-size: 12px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-tertiary); }
 .ol-group-title span { margin-left: 6px; color: var(--ink-secondary); }
 .ol-friend-list { display: grid; gap: 10px; }
