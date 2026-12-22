@@ -17,8 +17,8 @@ export interface UpdateInfo {
 export function openUpdateModal(info: UpdateInfo): Promise<'update' | 'skip'> {
   return new Promise((resolve) => {
     const emuApi = (window as any).emufii;
-    const targetVersion = info.latestVersion || info.currentVersion || '0.1.0';
-    const currentVersion = info.currentVersion || '0.1.0';
+    const targetVersion = info.latestVersion || info.currentVersion || '0.2.0';
+    const currentVersion = info.currentVersion || '0.2.0';
     const notes = (info.notes || 'Includes the latest Emufii Desktop improvements.').replace(/[#*`]/g, '').trim().slice(0, 600);
 
     document.querySelector('.modal-backdrop.update-modal')?.remove();

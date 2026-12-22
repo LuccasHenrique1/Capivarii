@@ -34,7 +34,7 @@ function writeCrashReport(kind: string, err: unknown) {
     const stack = err instanceof Error ? err.stack || err.message : String(err);
     const body = [
       `Capivarii Crash Report`,
-      `Version: ${app.getVersion() || '0.1.0'}`,
+      `Version: ${app.getVersion() || '0.2.0'}`,
       `Timestamp: ${now.toISOString()}`,
       `Platform: ${process.platform} ${process.arch} (${os.release()})`,
       `Type: ${kind}`,

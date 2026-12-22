@@ -33,6 +33,18 @@ function isNewerSemver(current: string, latest: string): boolean {
   return false;
 }
 
+// A release carries both the setup and the portable .exe: each copy of the app must update to its own kind.
+// Nothing suitable returns null, and the update then opens the release page.
+function pickWindowsAsset(assets: any[], portable: boolean, arch: string): any {
+  const kind = portable ? 'portable' : 'setup';
+  return (
+    assets.find((a) => {
+      const name = typeof a?.name === 'string' ? a.name.toLowerCase() : '';
+      return name.includes(`-${kind}-`) && name.endsWith(`-${arch}.exe`);
+    }) || null
+  );
+}
+
 const RELEASES_REPO = 'LuccasHenrique1/Capivarii';
 const RELEASES_PAGE = `https://github.com/${RELEASES_REPO}/releases`;
 const UPDATE_EXTENSIONS = ['.exe', '.appimage', '.deb', '.dmg'];
@@ -707,7 +719,7 @@ export function setupIpc(
 
   // --- Application Updates ---
   safeHandle('app:checkForUpdates', async () => {
-    const currentVersion = app.getVersion() || '0.1.0';
+    const currentVersion = app.getVersion() || '0.2.0';
     let releaseData: any = null;
     pendingUpdate = null;
 
@@ -743,7 +755,7 @@ export function setupIpc(
 
     let matchedAsset = null;
     if (platform === 'win32') {
-      matchedAsset = assets.find((a) => typeof a.name === 'string' && a.name.toLowerCase().endsWith('.exe'));
+      matchedAsset = pickWindowsAsset(assets, !!process.env.PORTABLE_EXECUTABLE_FILE, process.arch);
     } else if (platform === 'linux') {
       matchedAsset =
         assets.find((a) => typeof a.name === 'string' && a.name.toLowerCase().endsWith('.appimage')) ||

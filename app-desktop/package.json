@@ -1,6 +1,6 @@
 {
   "name": "capivarii",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Capivarii: jogue seus emuladores com os amigos (fork do Emufii)",
   "type": "module",
   "main": "dist/main/index.cjs",

@@ -11,7 +11,7 @@ import { openModal } from '../dialogs.js';
 import { EMUFII_ONLINE_ENABLED } from '../../../shared/online.js';
 import pkg from '../../../../package.json' with { type: 'json' };
 
-const APP_VERSION: string = (pkg as any).version || '0.1.0';
+const APP_VERSION: string = (pkg as any).version || '0.2.0';
 const LINKS = {
   capivarii: 'https://github.com/LuccasHenrique1/Capivarii',
   capivariiIssues: 'https://github.com/LuccasHenrique1/Capivarii/issues',
