@@ -7,3 +7,4 @@ release-dev/
 !build/
 !scripts/
 src/renderer/vendor/
+.duo/
