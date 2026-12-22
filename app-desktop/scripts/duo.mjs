@@ -6,6 +6,7 @@
 //   node scripts/duo.mjs lucas gui*+       a plus: not in the network yet, to try signing in and invitations
 //   node scripts/duo.mjs lucas gui* bia-   a minus: a friend who is offline
 //   node scripts/duo.mjs --clean           forget the test profiles
+//   --no-games                             use what is already in .duo/<name>/games
 //
 // Each app gets its own data folder, APPDATA, user folder, debugging port and network address (127.0.47.x), all under
 // app-desktop/.duo. Your library, settings and Tailscale are never touched. The games are empty files with a real
@@ -52,7 +53,7 @@ people.filter((p) => !p.includes('-')).forEach((person, i) => {
   const data = path.join(dir, 'data');
   const games = path.join(dir, 'games');
   for (const d of [data, path.join(home, 'Documents'), path.join(home, 'Downloads'), path.join(home, 'AppData', 'Roaming'), path.join(home, 'AppData', 'Local')]) fs.mkdirSync(d, { recursive: true });
-  makeGames(games, name === 'carol' ? 'carol' : 'lucas');
+  if (!flag('no-games')) makeGames(games, name === 'carol' ? 'carol' : 'lucas');
   const config = path.join(data, 'config.json');
   if (!fs.existsSync(config)) {
     fs.writeFileSync(config, JSON.stringify({ profile: { name: name[0].toUpperCase() + name.slice(1) }, settings: { romDirectories: [games], autoDownloadUpdates: false, onlineFirewallNoticeSeen: !person.includes('+') } }));
