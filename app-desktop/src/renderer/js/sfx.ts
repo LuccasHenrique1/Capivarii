@@ -11,7 +11,11 @@ export type SynthName =
   | 'touch' // the game touching the slot
   | 'seat' // the game clicking home
   | 'launch' // the start chord
-  | 'popUp'; // a sheet or popover appearing
+  | 'popUp' // a sheet or popover appearing
+  | 'invite' // someone calls you to the squad
+  | 'count' // each number of the countdown
+  | 'go' // "Já!"
+  | 'sparkle'; // the crown landing on someone
 
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
 
@@ -144,6 +148,20 @@ class SfxEngine {
           break;
         case 'popUp':
           this.tone(ctx, 740, 0.1, 'sine', 0.1, 0, 1.6);
+          break;
+        case 'invite':
+          [0, 5, 9].forEach((s, i) => this.tone(ctx, 587 * 2 ** (s / 12), 0.2, 'sine', 0.12, i * 0.11));
+          break;
+        case 'count':
+          this.tone(ctx, 440 * 2 ** (index / 12), 0.12, 'triangle', 0.16);
+          this.noise(ctx, 0.02, 0.12, 4200, 3000, 0, 5);
+          break;
+        case 'go':
+          [0, 7, 12].forEach((s) => this.tone(ctx, 440 * 2 ** (s / 12), 0.55, 'triangle', 0.1));
+          this.noise(ctx, 0.3, 0.06, 900, 5200, 0, 0.8);
+          break;
+        case 'sparkle':
+          [0, 4, 7, 12, 16].forEach((s, i) => this.tone(ctx, 1318 * 2 ** (s / 12), 0.16, 'sine', 0.05, i * 0.045));
           break;
       }
     } catch {

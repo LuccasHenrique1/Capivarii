@@ -793,6 +793,8 @@ export function setupIpc(
     return EmulatorDownloader.isDownloaded(consoleType);
   });
   safeHandle('emulators:launchGame', async (_, consoleType, options) => {
+    // Opening a game of one's own leaves the squad's.
+    if (EmulatorManager.active) squadService?.gameClosed();
     const cfg = storage.getConfig();
     const custom = cfg.settings.customEmulatorPaths[consoleType];
     const appRes = app.isPackaged

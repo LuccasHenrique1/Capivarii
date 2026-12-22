@@ -183,6 +183,13 @@ export class SquadService {
       this.changed();
     };
     setScreen({ stage: 'opening', steps: [] });
+    // Someone may still be in a game of their own: save it before the emulator is replaced.
+    if (EmulatorManager.active) {
+      const own = EmulatorManager.active;
+      await this.exitGame();
+      if (EmulatorManager.active === own) return { ok: false, code: 'busy' };
+      setScreen({ stage: 'opening', steps: [] });
+    }
     if (online.testNet) {
       // Two apps on one PC, no emulator: everything but the game itself is real (docs/teste-online.md).
       this.fakeGame = { title: round.game.title, console: round.game.console };

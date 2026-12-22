@@ -356,7 +356,7 @@ export function applyCommand(state: SquadState, from: string, guest: boolean, cm
       const suggestions = state.suggestions.filter((s) => s.by !== from || s.votes.some((v) => v !== from) || s.game.key === cmd.game.key);
       if (suggestions.some((s) => s.game.key === cmd.game.key)) return no('already-suggested');
       if (suggestions.length >= MAX_SUGGESTIONS) return no('too-many');
-      const votable = cmd.players.label !== 'solo' && cmd.players.label !== 'parsec';
+      const votable = cmd.players.squad;
       // Suggesting is voting for it.
       const others = votable ? suggestions.map((s) => ({ ...s, votes: s.votes.filter((v) => v !== from) })) : suggestions;
       return bump(state, { suggestions: [...others, { game: cmd.game, players: cmd.players, by: from, votes: votable ? [from] : [] }], problem: null });
@@ -371,7 +371,7 @@ export function applyCommand(state: SquadState, from: string, guest: boolean, cm
       if (cmd.key !== null) {
         const s = state.suggestions.find((x) => x.game.key === cmd.key);
         if (!s) return no('gone');
-        if (s.players.label === 'solo' || s.players.label === 'parsec') return no('solo');
+        if (!s.players.squad) return no('solo');
       }
       return bump(state, {
         suggestions: state.suggestions.map((s) => {
