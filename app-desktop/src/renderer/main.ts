@@ -124,11 +124,11 @@ function handleShortcuts(e: KeyboardEvent) {
   } else if (mod && e.key.toLowerCase() === 'j') {
     e.preventDefault();
     if (EMUFII_ONLINE_ENABLED) toggleFloatingPanel('join');
-    else store.navigate('sessions');
+    else store.navigate('friends');
   } else if (mod && e.key.toLowerCase() === 'o') {
     e.preventDefault();
     if (EMUFII_ONLINE_ENABLED) toggleFloatingPanel('sessions');
-    else store.navigate('sessions');
+    else store.navigate('friends');
   } else if (e.key === 'F5') {
     e.preventDefault();
     rescanLibrary(true);
@@ -248,10 +248,6 @@ async function bootstrap() {
     sfx.play('click');
     closeFloatingPanel();
     if (target === 'library') store.set({ consoleFilter: 'ALL', searchQuery: '' });
-    if (target === 'sessions' && store.get().activeSession && store.get().currentScreen !== 'session') {
-      store.navigate('session');
-      return;
-    }
     store.navigate(target);
   });
   document.getElementById('railConsoles')?.addEventListener('click', (e) => {
@@ -548,19 +544,6 @@ function updateRail(state: AppState) {
     const tsFriends = capivariiFriendsOnline(getOnline());
     friendsBadge.textContent = !EMUFII_ONLINE_ENABLED ? (tsFriends ? String(tsFriends) : '') : pending ? String(pending) : online ? `${online} on` : '';
     friendsBadge.classList.toggle('alert', pending > 0);
-  }
-
-  const sessionBadge = document.getElementById('railSessionBadge');
-  if (sessionBadge) {
-    const session = state.activeSession;
-    const room = getOnline()?.room;
-    if (!EMUFII_ONLINE_ENABLED) {
-      sessionBadge.hidden = !room;
-      sessionBadge.textContent = room ? String(room.members.length) : '';
-    } else {
-      sessionBadge.hidden = !session;
-      sessionBadge.textContent = session ? (session.code === 'ONLINE' ? 'Live' : session.code) : '';
-    }
   }
 
   const consolesEl = document.getElementById('railConsoles');

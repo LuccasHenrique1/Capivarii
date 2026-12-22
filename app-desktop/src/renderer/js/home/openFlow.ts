@@ -1,6 +1,6 @@
 // Opening a game through its box (etapa 3), after the approved prototype (docs/prototipo-inicio):
-//   the Home darkens and blurs → the 3.0 viewer shows the case → it opens → "Jogar sozinho" / "Hospedar sala" /
-//   "Entrar na sala de <amigo>" → the game comes out → it goes into the Capivarii console at the bottom →
+//   the Home darkens and blurs → the 3.0 viewer shows the case → it opens → "Jogar sozinho" / "Jogar com o squad" →
+//   the game comes out → it goes into the Capivarii console at the bottom →
 //   the LED lights, a flash, a black screen "Iniciando…" → the emulator really opens → the black screen fades.
 // The viewer runs in an iframe (boxViewer.ts) and is only driven by its postMessage protocol.
 import type { RomItem } from '../../../main/library/scanner.js';
@@ -13,8 +13,8 @@ import { nav, type PadButton } from '../navigation.js';
 import { ensureEmulator } from '../components/EmulatorDownloadModal.js';
 import { launchLocal, refreshPlayHistory } from '../components/FactSheet.js';
 import { onlineSupportFor } from '../../../shared/onlineTypes.js';
-import { connected, getOnline, onlineApi } from '../online/onlineStore.js';
-import { errText, findLocalRom, friendName, openHostDialog, roomsForGame } from '../online/OnlineUi.js';
+import { suggest } from '../squad/dialogs.js';
+import { getSquad, onSquad } from '../squad/store.js';
 import { romTitle, getConsoleFriendlyName, consoleOf } from '../screens/LibraryScreen.js';
 import { stageConsole, hasCase, coverFront } from '../shelf3d.js';
 import { boxViewer, type BoxEvent } from './boxViewer.js';
@@ -22,7 +22,6 @@ import { openInfo, closeInfo, isInfoOpen } from './infoSheet.js';
 import { EMULATOR } from './emulatorNames.js';
 import { icon } from './icons.js';
 
-type Mode = 'solo' | 'host' | 'join';
 type Phase = 'idle' | 'opening' | 'open' | 'inserting' | 'launching' | 'closing';
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -85,25 +84,19 @@ function emulatorOf(rom: RomItem): string {
   return onlineSupportFor(rom.console)?.emulator || EMULATOR[rom.console] || getConsoleFriendlyName(consoleOf(rom));
 }
 
-/** The friend hosting this very game, if any. */
-function hostFriend(rom: RomItem) {
-  const rooms = roomsForGame(getOnline(), { title: romTitle(rom), console: rom.console, titleId: rom.titleId || rom.productCode || null });
-  return rooms[0] || null;
-}
-
 /** Opens `rom` the way the settings say: through the box, straight to the insertion, or right away. */
-export async function openGame(rom: RomItem, mode: Mode = 'solo') {
+export async function openGame(rom: RomItem) {
   if (phase !== 'idle') return;
   closeInfo(false);
   const anim = animationMode();
   if (anim === 'off' || !hasCase(rom.console)) {
     // No 3D case for this console (or no animation wanted): go straight to the black screen and the emulator.
     sfx.synth('enter');
-    await launch(rom, mode, false);
+    await launch(rom, false);
     return;
   }
-  if (mode === 'solo' && !(await ensureEmulator(rom.console))) return;
-  await openBox(rom, anim === 'quick' ? mode : null);
+  if (!(await ensureEmulator(rom.console))) return;
+  await openBox(rom, anim === 'quick');
 }
 
 async function payloadFor(rom: RomItem) {
@@ -116,8 +109,8 @@ async function payloadFor(rom: RomItem) {
   };
 }
 
-/** `quick` set: skip the open box and its buttons, go straight to the insertion with that mode. */
-async function openBox(rom: RomItem, quick: Mode | null) {
+/** `quick`: skip the open box and its buttons, go straight to the insertion. */
+async function openBox(rom: RomItem, quick: boolean) {
   preloadBox();
   const my = ++seq;
   phase = 'opening';
@@ -149,7 +142,7 @@ async function openBox(rom: RomItem, quick: Mode | null) {
   if (res !== 'ready') {
     // The viewer could not show this box twice in a row: open the game without the animation.
     await hideOverlay();
-    await launch(rom, quick || 'solo', false);
+    await launch(rom, false);
     return;
   }
   boxViewer.reveal(true, 300);
@@ -162,7 +155,7 @@ async function openBox(rom: RomItem, quick: Mode | null) {
     await wait(500);
     if (my !== seq) return;
     phase = 'open';
-    void insert(quick);
+    void insert();
     return;
   }
   await wait(950);
@@ -190,45 +183,44 @@ export async function refreshBoxCover(rom: RomItem) {
 }
 
 function renderActs(rom: RomItem) {
-  const friend = hostFriend(rom);
-  const support = onlineSupportFor(rom.console);
   const acts = $('.box-acts');
   acts.innerHTML = `
-    <button class="main" data-mode="solo">${icon('player-play', 16)}${esc(t('box_play_solo'))}</button>
-    ${support ? `<button data-mode="host">${icon('world', 16)}${esc(t('box_host'))}</button>` : ''}
-    ${friend ? `<button data-mode="join">${icon('login', 16)}${esc(t('box_join', { name: friendName(friend) }))}</button>` : ''}
-    <button class="round" data-mode="info" aria-label="${esc(t('box_info'))}" title="${esc(t('box_info'))}">${icon('info-circle', 18)}</button>`;
+    <button class="main" data-act="solo">${icon('player-play', 16)}${esc(t('box_play_solo'))}</button>
+    ${rom.players?.squad ? `<button data-act="squad">${icon('users', 16)}${esc(t('box_squad'))}</button>` : ''}
+    <button class="round" data-act="info" aria-label="${esc(t('box_info'))}" title="${esc(t('box_info'))}">${icon('info-circle', 18)}</button>`;
   acts.querySelectorAll<HTMLButtonElement>('button').forEach((b) =>
     b.addEventListener('click', () => {
-      const m = b.dataset.mode;
-      if (m === 'info') showInfo();
-      else void insert(m as Mode);
+      if (b.dataset.act === 'info') showInfo();
+      else if (b.dataset.act === 'squad') void toSquad();
+      else void insert();
     })
   );
 }
 
-function showInfo() {
-  if (!current || phase !== 'open') return;
-  openInfo(current, () => void insert('solo'));
+/** The game goes to the squad's vote; the leader opens it from the Home. */
+async function toSquad() {
+  const rom = current;
+  if (!rom || phase !== 'open') return;
+  if (!(await suggest(rom))) return;
+  await closeBox();
+  store.navigate('home');
 }
 
-async function insert(mode: Mode) {
+function showInfo() {
+  if (!current || phase !== 'open') return;
+  openInfo(current, () => void insert());
+}
+
+async function insert() {
   if (phase !== 'open' || !current) return;
   const rom = current;
   const my = seq;
-  // Hosting and joining need Tailscale: without it, the etapa-2 dialog explains what is missing.
-  if (mode === 'host' && !connected(getOnline())) {
-    await closeBox();
-    openHostDialog(rom as any);
-    return;
-  }
-  if (mode === 'solo' && !(await ensureEmulator(rom.console))) return;
+  if (!(await ensureEmulator(rom.console))) return;
   if (my !== seq || phase !== 'open') return;
   phase = 'inserting';
   sfx.synth('enter');
   $('.box-hint').classList.remove('on');
   $('.box-acts').classList.remove('on');
-  (overlay as any)._mode = mode;
   boxViewer.set({ extracted: true });
   sfx.synth('lift');
   await wait(1000);
@@ -254,7 +246,7 @@ function onBoxEvent(e: BoxEvent) {
   } else if (e.event === 'inserted') {
     void finishInsert();
   } else if (e.event === 'tap') {
-    if (phase === 'open') void insert('solo');
+    if (phase === 'open' && !dialogUp()) void insert();
   } else if (e.event === 'key') {
     // Keys pressed while the iframe has focus (after dragging the box).
     const map: Record<string, PadButton> = { Escape: 'B', Backspace: 'B', Enter: 'A', ' ': 'A', '+': '+', '=': '+', i: '+', I: '+', ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D' };
@@ -275,39 +267,21 @@ async function finishInsert() {
   if (phase !== 'inserting' || !current) return;
   phase = 'launching';
   const rom = current;
-  const mode: Mode = (overlay as any)._mode || 'solo';
   $('.box-slab').classList.add('lit');
   sfx.synth('launch');
   await wait(450);
-  await launch(rom, mode, true);
-}
-
-function blackText(rom: RomItem, mode: Mode): [string, string] {
-  const emulator = emulatorOf(rom);
-  if (mode === 'host') return [t('box_hosting'), t('box_hosting_sub', { emulator })];
-  if (mode === 'join') {
-    const f = hostFriend(rom);
-    return [t('box_joining', { name: f ? friendName(f) : '' }), t('box_joining_sub', { emulator })];
-  }
-  return [t('box_starting', { title: romTitle(rom) }), t('box_opening_in', { emulator })];
+  await launch(rom, true);
 }
 
 /** Black screen + the real launch. `fromBox`: there is an overlay to take down behind the black screen. */
-async function launch(rom: RomItem, mode: Mode, fromBox: boolean) {
+async function launch(rom: RomItem, fromBox: boolean) {
   preloadBox();
-  if (!fromBox) {
-    if (mode === 'solo' && !(await ensureEmulator(rom.console))) return;
-    if (mode === 'host' && !connected(getOnline())) {
-      openHostDialog(rom as any);
-      return;
-    }
-  }
+  if (!fromBox && !(await ensureEmulator(rom.console))) return;
   const my = ++seq;
   phase = 'launching';
   current = rom;
-  const [title, sub] = blackText(rom, mode);
-  black!.querySelector('h3')!.textContent = title;
-  black!.querySelector('p')!.textContent = sub;
+  black!.querySelector('h3')!.textContent = t('box_starting', { title: romTitle(rom) });
+  black!.querySelector('p')!.textContent = t('box_opening_in', { emulator: emulatorOf(rom) });
   if (fromBox) {
     flash!.classList.remove('go');
     void flash!.offsetWidth;
@@ -317,33 +291,7 @@ async function launch(rom: RomItem, mode: Mode, fromBox: boolean) {
   black!.classList.add('on');
   const shownAt = Date.now();
 
-  const run = (async (): Promise<{ ok: boolean; error?: string }> => {
-    if (mode === 'solo') return launchLocal(rom);
-    const game = {
-      console: rom.console,
-      title: romTitle(rom),
-      titleId: rom.titleId || rom.productCode || null,
-      discId: rom.discId || rom.titleId || null,
-      ps2ElfCrc: rom.ps2ElfCrc || null,
-    };
-    if (mode === 'host') {
-      const res = await onlineApi().host({ romPath: rom.filePath, ...game, mode: 'rede' });
-      return res?.ok ? { ok: true } : { ok: false, error: errText(res?.code || 'unexpected', res?.detail) };
-    }
-    const friend = hostFriend(rom);
-    if (!friend) return { ok: false, error: errText('unexpected') };
-    const local = (findLocalRom(friend.presence!.room!.game) as RomItem | null) || rom;
-    const res = await onlineApi().join({
-      friendId: friend.id,
-      romPath: local.filePath,
-      console: friend.presence!.room!.console,
-      title: romTitle(local),
-      titleId: local.titleId || local.productCode || friend.presence!.room!.game.titleId || null,
-      discId: local.discId || local.titleId || null,
-      ps2ElfCrc: local.ps2ElfCrc || null,
-    });
-    return res?.ok ? { ok: true } : { ok: false, error: errText(res?.code || 'unexpected', res?.detail) };
-  })();
+  const run: Promise<{ ok: boolean; error?: string }> = launchLocal(rom);
 
   // The emulator usually reports in a second or two; never keep the black screen past 15 s.
   const result = await Promise.race([run, wait(15000).then(() => ({ ok: true, slow: true }) as { ok: boolean; error?: string })]);
@@ -368,10 +316,6 @@ async function launch(rom: RomItem, mode: Mode, fromBox: boolean) {
   if (!result.ok) {
     sfx.synth('back');
     toast(`${t('box_failed')}: ${result.error || ''}`.replace(/:\s*$/, ''), 'error', 6000);
-  } else if (mode === 'host') {
-    store.navigate('sessions');
-  } else if (mode === 'join') {
-    store.navigate('sessions');
   }
 }
 
@@ -417,8 +361,15 @@ function restoreFocus() {
 
 // ------------------------------------------------------------------ input while the box is up
 
+const dialogUp = () => !!document.querySelector('.modal-backdrop, .context-menu, dialog[open]');
+
+// The squad opens a game on every PC: the box makes room for the countdown.
+onSquad(() => {
+  if (phase === 'open' && getSquad()?.screen) void closeBox();
+});
+
 function press(b: PadButton): boolean {
-  if (phase === 'idle') return false;
+  if (phase === 'idle' || dialogUp()) return false;
   if (isInfoOpen()) {
     if (b === 'B' || b === '+') {
       closeInfo();
@@ -433,7 +384,7 @@ function press(b: PadButton): boolean {
   else if (b === 'A') {
     const f = document.activeElement as HTMLElement | null;
     if (f && acts.contains(f)) f.click();
-    else void insert('solo');
+    else void insert();
   } else if (b === 'L' || b === 'R') {
     const buttons = Array.from(acts.querySelectorAll<HTMLButtonElement>('button'));
     const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -464,7 +415,7 @@ const KEYS: Record<string, PadButton> = {
 function onKey(e: KeyboardEvent) {
   if (phase === 'idle' || e.ctrlKey || e.metaKey || e.altKey) return;
   // A dialog opened from the box (emulator download, rename…) keeps its own keys.
-  if (document.querySelector('.modal-backdrop, .context-menu, dialog[open]')) return;
+  if (dialogUp()) return;
   const b = KEYS[e.key];
   if (!b) return;
   if (isInfoOpen() && b !== 'B' && !(b === '+' && e.key !== 'i' && e.key !== 'I')) return;

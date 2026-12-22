@@ -8,7 +8,6 @@ import { playersBlock, bindPlayersBlock } from '../players/labels.js';
 import { t, getActiveLanguage } from '../i18n.js';
 import { openContextMenuAt } from '../contextMenu.js';
 import { onlineSupportFor } from '../../../shared/onlineTypes.js';
-import { mountGameRooms } from '../online/OnlineUi.js';
 import { romTitle, getConsoleFriendlyName, consoleOf, renderArtwork, romTools, renameRom, parentDir } from '../screens/LibraryScreen.js';
 import { EMULATOR } from './emulatorNames.js';
 import { toast } from '../toast.js';
@@ -99,18 +98,7 @@ export function openInfo(rom: RomItem, play?: (rom: RomItem) => void) {
       ${rom.addedAt > Date.UTC(2005, 0) ? `<dt>${t('fact_added')}</dt><dd>${formatDate(rom.addedAt)}</dd>` : ''}
       <dt>${t('fact_file')}</dt><dd class="selectable info-path" title="${esc(rom.filePath)}">${esc(rom.filePath)}</dd>
     </dl>
-    <section class="info-online">
-      <h4>${t('info_online')}</h4>
-      ${
-        support
-          ? `<p>${esc(support.emulator)} · ${t('ol_mode_rede')}${support.sala ? ` · ${t('ol_mode_sala')}` : ''}
-               ${support.experimental ? `<span class="ol-badge warn">${t('ol_experimental')}</span>` : ''}</p>
-             ${support.sala ? '' : `<p class="ol-muted">${esc(t('ol_mode_sala_no', { emulator: support.emulator }))}</p>`}
-             <h5 class="ol-sub">${t('ol_game_online_rooms')}</h5>
-             <div class="info-rooms" id="infoRooms"></div>`
-          : `<p class="ol-muted">${t('info_online_none')}</p>`
-      }
-    </section>`;
+`;
 
   const q = (sel: string) => el.querySelector<HTMLElement>(sel);
   q('[data-act="close"]')?.addEventListener('click', () => closeInfo());
@@ -132,10 +120,6 @@ export function openInfo(rom: RomItem, play?: (rom: RomItem) => void) {
 
   bindPlayersBlock(q('.info-players')!, () => current);
 
-  const roomsHost = q('#infoRooms');
-  const stopRooms = roomsHost
-    ? mountGameRooms(roomsHost, { title, console: rom.console, titleId: rom.titleId || rom.productCode || null })
-    : () => {};
   // A rename shows up right away.
   const unsubscribe = store.subscribe(() => {
     const h = el.querySelector('.info-title');
@@ -148,7 +132,6 @@ export function openInfo(rom: RomItem, play?: (rom: RomItem) => void) {
     }
   });
   cleanup = () => {
-    stopRooms();
     unsubscribe();
   };
 

@@ -8,7 +8,6 @@ import { resolveTheme } from '../theme.js';
 import { ensureEmulator } from '../components/EmulatorDownloadModal.js';
 import { openUpdateModal } from '../components/UpdateModal.js';
 import { openModal } from '../dialogs.js';
-import { EMUFII_ONLINE_ENABLED } from '../../../shared/online.js';
 import pkg from '../../../../package.json' with { type: 'json' };
 
 const APP_VERSION: string = (pkg as any).version || '0.2.0';
@@ -367,69 +366,19 @@ function renderGeneralPage(state: any): string {
         </div>
       </div>
     </div>
-    ${EMUFII_ONLINE_ENABLED ? renderOnlineSettings(state) : ''}
-  `;
-}
-
-// Emufii coordinator / WireGuard settings. Kept for etapa 2; hidden while EMUFII_ONLINE_ENABLED is false.
-function renderOnlineSettings(state: any): string {
-  return `
-    <div class="settings-section-header">${t('online_section')}</div>
+    <div class="settings-section-header">${t('ol_privacy_title')}</div>
     <div class="settings-clean-group">
-      <div class="settings-clean-row">
+      <label class="settings-clean-row">
         <div>
-          <div class="settings-label">${t('friend_alerts')}</div>
-          <div class="settings-sublabel">${t('friend_alerts_sub')}</div>
+          <div class="settings-label">${t('share_last_game')}</div>
+          <div class="settings-sublabel">${t('share_last_game_sub')}</div>
         </div>
-        <label class="clean-switch">
-          <input type="checkbox" id="chkNotifyFriends" ${state.settings.notifyFriends !== false ? 'checked' : ''}>
-          <span class="slider"></span>
-        </label>
-      </div>
-    </div>
-
-    <div class="settings-section-header">${t('coordinator_url')}</div>
-    <div class="settings-clean-group">
-      <div class="settings-clean-row">
-        <div>
-          <div class="settings-label">${t('coordinator_url')}</div>
-          <div class="settings-sublabel">${t('coordinator_url_sub')}</div>
-        </div>
-        <div style="display: flex; gap: 8px;">
-          <input type="text" id="inputCoordinatorUrl" class="plate" value="${esc(state.settings.coordinatorUrl || '')}" style="padding: 7px 12px; font-size: 12px; width: 220px; border-radius: 10px; color: var(--ink-primary);">
-          <button class="btn-secondary plate-button" id="btnSaveCoordUrl" style="height: 32px; padding: 0 14px; font-size: 12px; border-radius: 9999px;">${t('save')}</button>
-        </div>
-      </div>
-
-      <div class="settings-clean-row">
-        <div>
-          <div class="settings-label">${t('server_health')}</div>
-          <div class="settings-sublabel">${t('server_health_sub')}</div>
-        </div>
-        <span class="badge" id="coordHealthBadge" style="font-size: 11px; font-weight: 800; background: rgba(59, 130, 246, 0.15); color: #3b82f6;">${t('checking')}</span>
-      </div>
-    </div>
-
-    <div class="settings-section-header">WireGuard</div>
-    <div class="settings-clean-group">
-      <div class="settings-clean-row">
-        <div>
-          <div class="settings-label">${t('virtual_interface')}</div>
-          <div class="settings-sublabel">${t('virtual_interface_sub')}</div>
-        </div>
-        <span class="badge" style="font-family: monospace; font-size: 12px; font-weight: 800;">emufii0</span>
-      </div>
-
-      <div class="settings-clean-row">
-        <div>
-          <div class="settings-label">${t('tunnel_specs')}</div>
-          <div class="settings-sublabel">${t('tunnel_specs_sub')}</div>
-        </div>
-        <span class="badge" style="font-size: 11px; font-weight: 800; background: rgba(16, 185, 129, 0.15); color: #10b981;">OK</span>
-      </div>
+        <span class="clean-switch"><input type="checkbox" id="chkShareGame" ${state.settings.shareLastGame !== false ? 'checked' : ''}><span class="slider"></span></span>
+      </label>
     </div>
   `;
 }
+
 
 // 2. Library page
 function renderLibraryPage(state: any): string {
@@ -896,52 +845,12 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
       });
     });
 
-    // Notifications
-    container.querySelector('#chkNotifyFriends')?.addEventListener('change', async (e) => {
+    container.querySelector('#chkShareGame')?.addEventListener('change', async (e) => {
       const checked = (e.target as HTMLInputElement).checked;
-      await emuApi.config.updateSettings({ notifyFriends: checked });
-      store.set({ settings: { ...store.get().settings, notifyFriends: checked } });
+      await emuApi.config.updateSettings({ shareLastGame: checked });
+      store.set({ settings: { ...store.get().settings, shareLastGame: checked } });
       sfx.play('toggle');
     });
-
-    // Coordinator URL
-    container.querySelector('#btnSaveCoordUrl')?.addEventListener('click', async (e) => {
-      const btn = e.currentTarget as HTMLButtonElement;
-      const input = container.querySelector('#inputCoordinatorUrl') as HTMLInputElement;
-      const url = input?.value.trim() || '';
-      await emuApi.config.updateSettings({ coordinatorUrl: url });
-      store.set({ settings: { ...store.get().settings, coordinatorUrl: url } });
-      sfx.play('confirm');
-      const origText = btn.textContent;
-      btn.textContent = '✓ ' + t('save');
-      setTimeout(() => {
-        btn.textContent = origText;
-      }, 1800);
-      checkHealth();
-    });
-
-    // Check health
-    const checkHealth = async () => {
-      const badge = container.querySelector('#coordHealthBadge') as HTMLElement;
-      if (!badge) return;
-      try {
-        const health = await emuApi.coordinator.checkHealth();
-        if (health && health.ok) {
-          badge.textContent = `${t('online')} • ${t('rooms_count', { count: health.count || 0 })}`;
-          badge.style.background = 'rgba(16, 185, 129, 0.15)';
-          badge.style.color = '#10b981';
-        } else {
-          badge.textContent = t('offline');
-          badge.style.background = 'rgba(239, 68, 68, 0.15)';
-          badge.style.color = '#ef4444';
-        }
-      } catch {
-        badge.textContent = t('offline');
-        badge.style.background = 'rgba(239, 68, 68, 0.15)';
-        badge.style.color = '#ef4444';
-      }
-    };
-    if (EMUFII_ONLINE_ENABLED) checkHealth();
   } else if (view === 'library') {
     // Select Target Directory
     container.querySelectorAll('.btnSelectTargetDir').forEach((el) => {
