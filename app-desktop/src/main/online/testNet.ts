@@ -12,6 +12,8 @@ interface Person {
   guest: boolean;
   /** Not in the network yet: signs in and accepts invitations first. */
   fresh: boolean;
+  /** Never opened Capivarii today: only shows as offline. */
+  away: boolean;
   ip: string;
   nodeId: string;
 }
@@ -24,9 +26,9 @@ export class TestNetCli extends TailscaleCli {
     super();
     // The address comes from the name, not from the position: each app lists itself first.
     this.people = spec.split(',').map((raw) => {
-      const name = raw.replace(/[*+]/g, '').trim();
+      const name = raw.replace(/[*+-]/g, '').trim();
       const n = [...name].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 199, 7) + 20;
-      return { name, guest: raw.includes('*'), fresh: raw.includes('+'), ip: `127.0.47.${n}`, nodeId: `test-${name}` };
+      return { name, guest: raw.includes('*'), fresh: raw.includes('+'), away: raw.includes('-'), ip: `127.0.47.${n}`, nodeId: `test-${name}` };
     });
     this.me = this.people[0];
     this.signedIn = !this.me.fresh;
@@ -78,8 +80,8 @@ export class TestNetCli extends TailscaleCli {
     const peers: TsPeer[] = this.people
       .filter((p) => p !== this.me && !(p.guest && this.me.guest) && (!reach || reach.includes(p)))
       .map((p) => ({
-        nodeId: p.nodeId, ip: p.ip, hostName: `pc-${p.name}`, dnsName: `pc-${p.name}.test.ts.net.`, userId: p.name, online: !p.guest,
-        sharedWithMe: this.me.guest, guest: p.guest, lastSeen: null,
+        nodeId: p.nodeId, ip: p.ip, hostName: `pc-${p.name}`, dnsName: `pc-${p.name}.test.ts.net.`, userId: p.name, online: !p.guest && !p.away,
+        sharedWithMe: this.me.guest, guest: p.guest, lastSeen: p.away ? Date.now() - 3 * 3600_000 : null,
       }));
     return {
       backendState: 'Running', authUrl: null, version: 'test',

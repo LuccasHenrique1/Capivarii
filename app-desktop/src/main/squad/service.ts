@@ -194,7 +194,8 @@ export class SquadService {
       // Two apps on one PC, no emulator: everything but the game itself is real (docs/teste-online.md).
       this.fakeGame = { title: round.game.title, console: round.game.console };
       online.setActivity('playing', { title: round.game.title, console: round.game.console, titleId: round.game.titleId });
-      setScreen({ stage: 'open', steps: [] });
+      const eden = round.game.console === 'Switch';
+      setScreen({ stage: 'open', steps: eden ? [{ key: asHost ? 'step_eden_direct_connect_host' : 'step_eden_direct_connect_guest', copy: [{ labelKey: 'copy_ip', value: '100.64.0.1' }, { labelKey: 'copy_port', value: '24872' }] }] : [] });
       return { ok: true, room: { id: randomBytes(6).toString('hex'), port: 24872 } };
     }
     const req = { romPath: rom.filePath, console: rom.console, title: round.game.title, titleId: codeOf(rom), discId: rom.discId || rom.titleId || null, ps2ElfCrc: null };

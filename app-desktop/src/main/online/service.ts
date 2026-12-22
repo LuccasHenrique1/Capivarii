@@ -157,6 +157,7 @@ export class OnlineService {
     if (__CAPIVARII_DEV__ && process.env.CAPIVARII_TEST_NET) {
       const { TestNetCli } = await import('./testNet.js');
       this.cli = this.testNet = new TestNetCli(process.env.CAPIVARII_TEST_NET);
+      if (!this.testNet.me.fresh && !this.testNet.me.guest) this.sent = [{ id: 'test', name: 'Rafa', kind: 'guest', code: 'CAPI-teste', at: Date.now() - 86_400_000, links: [] }];
     }
     await this.refreshStatus();
     this.schedule();
