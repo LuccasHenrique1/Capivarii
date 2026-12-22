@@ -183,7 +183,7 @@ function body(v: OnlineView | null): string {
     return `<section class="fr-setup"><h2>${esc(t('fr_setup_t'))}</h2><p>${esc(t('fr_setup_b'))}</p><button class="sq-btn main" data-fr="setup">${esc(t('fr_setup'))}</button></section>`;
   }
   return `${setup ? `<section class="fr-setup small"><div><strong>${esc(t('fr_setup_t'))}</strong><p>${esc(t('fr_setup_b'))}</p></div><button class="sq-btn main" data-fr="setup">${esc(t('fr_setup'))}</button></section>` : ''}
-    <section>${wave('ok', t('fr_now'), on.length)}${on.length ? `<div class="fr-grid">${on.map(card).join('')}</div>` : `<p class="sq-sub">${esc(t(query.trim() && all.length ? 'fr_no_match' : all.length ? 'fr_none_now' : 'fr_none'))}</p>`}</section>
+    <section>${wave('ok', t('fr_now'), on.length)}${on.length ? `<div class="fr-grid">${on.map(card).join('')}</div>` : `<p class="sq-sub">${esc(t(query.trim() && all.length ? 'fr_no_match' : all.length ? 'fr_none_now' : 'fr_none'))}</p>${all.length || setup ? '' : `<button class="sq-btn main" data-fr="code" style="align-self:flex-start">${esc(t('nf_have_code'))}</button>`}`}</section>
     ${
       sent.length
         ? `<section>${wave('sky', t('fr_sent'), sent.length)}<div class="fr-grid">${sent
@@ -246,6 +246,9 @@ export function renderFriendsScreen(container: HTMLElement): () => void {
       case 'setup':
         sfx.synth('popUp');
         return openSetup();
+      case 'code':
+        sfx.synth('popUp');
+        return openSetup(true);
       case 'copy': {
         const s = v?.sent.find((x) => x.id === b.dataset.id);
         if (s) await copyInvite(s.code);

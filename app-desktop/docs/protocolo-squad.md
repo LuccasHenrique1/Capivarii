@@ -27,7 +27,7 @@ Do cliente para o servidor: `presence`, `create` (convidado sem squad chama um m
 |---|---|---|
 | `invite` | Chama alguém. Vale 2 minutos | Quem está no squad |
 | `accept` / `decline` | Responde ao convite | Quem foi chamado |
-| `join` / `answer` | Pede para entrar / responde ao pedido | Amigo / líder |
+| `ask` / `answer` | Pede para entrar / responde ao pedido | Amigo / líder |
 | `leave` | Sai | Qualquer um |
 | `leader-transfer` | Passa a coroa | Líder |
 | `suggest` / `unsuggest` | Põe ou tira um jogo da votação | Quem sugeriu; o líder também tira |

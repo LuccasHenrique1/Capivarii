@@ -30,8 +30,6 @@ const ptBR: Record<string, string> = {
   home_dock_theme: 'Tema claro / escuro',
   home_dock_settings: 'Configurações',
   home_dock_quit: 'Sair',
-  home_quit_confirm: 'Fechar o Capivarii?',
-  home_quit_yes: 'Fechar',
 
   home_pad_on: 'Controle conectado',
   home_pad_off: 'Teclado e mouse',
@@ -123,8 +121,6 @@ const en: Record<string, string> = {
   home_dock_theme: 'Light / dark theme',
   home_dock_settings: 'Settings',
   home_dock_quit: 'Quit',
-  home_quit_confirm: 'Close Capivarii?',
-  home_quit_yes: 'Close',
 
   home_pad_on: 'Controller connected',
   home_pad_off: 'Keyboard and mouse',
