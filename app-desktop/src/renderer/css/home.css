@@ -183,7 +183,7 @@ body[data-screen='home'] .app-rail {
 }
 .home-shelf {
   /* The vote takes its room from the covers: they shrink, they are never cut. */
-  --h: clamp(104px, min(39vh, 100cqh - 92px), 440px);
+  --h: clamp(80px, min(39vh, 100cqh - 106px), 440px);
   position: relative;
   height: calc(var(--h) + 36px);
   overflow: hidden;

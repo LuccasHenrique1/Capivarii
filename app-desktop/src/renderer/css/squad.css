@@ -266,7 +266,7 @@ button.sq-text {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: clamp(70px, 21vh, 300px);
+  max-height: clamp(76px, calc(100vh - 620px), 300px);
   overflow-y: auto;
 }
 .sq-vote {
