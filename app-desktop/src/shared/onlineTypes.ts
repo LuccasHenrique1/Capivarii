@@ -196,7 +196,26 @@ export interface OnlineView {
   fakePeer: boolean;
   /** The Windows Firewall may ask about Capivarii the first time the presence server listens. */
   firewallNoticePending: boolean;
+  /** Places in the network. `exact`: Tailscale said so (the owner's PC); otherwise it is what this PC can see. */
+  team: { members: number; limit: number; pending: number; exact: boolean };
+  /** Invitations made on this PC and not used yet, newest first. */
+  sent: { id: string; name: string; kind: 'member' | 'guest'; code: string; at: number }[];
+  /** The invitation being used on this PC. */
+  join: JoinView | null;
 }
+
+export interface JoinView {
+  from: string;
+  kind: 'member' | 'guest';
+  links: number;
+  accepted: number;
+  /** A link is open in the browser, waiting for a click there. */
+  opened: boolean;
+  done: boolean;
+}
+
+/** Users in Tailscale's free plan (docs/etapa-5-confirmado.md). */
+export const MEMBER_LIMIT = 6;
 
 export interface RoomTestStep {
   key: string;

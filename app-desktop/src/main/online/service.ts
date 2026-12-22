@@ -20,6 +20,8 @@ import {
   type OnlineMode,
   type OnlineResult,
   type OnlineView,
+  MEMBER_LIMIT,
+  type JoinView,
   type PublicRoom,
   type TailscaleNetwork,
   type PresenceDoc,
@@ -27,6 +29,8 @@ import {
   type RoomTestStep,
   type TailscaleView,
 } from '../../shared/onlineTypes.js';
+import { packInvite, readInvite } from '../../shared/inviteCode.js';
+import { joinProgress, SecretFile, type Joining, type SentInvite } from './joining.js';
 import { SquadNet } from '../squad/net.js';
 import type { Up } from '../squad/wire.js';
 import { TailscaleCli, TailscaleDaemonDownError, TailscaleNotInstalledError, type TsPeer, type TsStatus } from './tailscale.js';
@@ -111,12 +115,22 @@ export class OnlineService {
   testNet: TestNet | null = null;
   net: SquadNet | null = null;
   private hooks: SquadHooks | null = null;
+  private sentFile: SecretFile<SentInvite[]>;
+  private joinFile: SecretFile<Joining>;
+  private sent: SentInvite[] = [];
+  private joining: Joining | null = null;
+  private team: { members: number; pending: number } | null = null;
+  private teamAt = 0;
 
   constructor(
     private readonly storage: Storage,
     private readonly send: (channel: string, payload: unknown) => void
   ) {
     this.credentials = CredentialStore.forUserData(app.getPath('userData'));
+    this.sentFile = new SecretFile(path.join(app.getPath('userData'), 'convites.bin'));
+    this.joinFile = new SecretFile(path.join(app.getPath('userData'), 'convite-em-uso.bin'));
+    this.sent = this.sentFile.read() || [];
+    this.joining = this.joinFile.read();
     this.presence = new PresenceServer({
       whois: async (ip) => {
         const w = await this.cli.whois(ip);
@@ -197,7 +211,32 @@ export class OnlineService {
       credential: { ...this.credentials.view(), encryptionAvailable: this.credentials.encryptionAvailable() },
       fakePeer: !!this.fake,
       firewallNoticePending: !settings.onlineFirewallNoticeSeen,
+      team: this.team ? { ...this.team, limit: MEMBER_LIMIT, exact: true } : { members: this.membersSeen(), pending: 0, limit: MEMBER_LIMIT, exact: false },
+      sent: this.sent.map(({ id, name, kind, code, at }) => ({ id, name, kind, code, at })),
+      join: this.joinView(),
     };
+  }
+
+  /** Accounts with a machine here, me included. On a guest's PC: the people who shared theirs. */
+  private membersSeen(): number {
+    const st = this.status;
+    if (this.ts.stage !== 'connected' || !st) return 0;
+    const shared = st.peers.filter((p) => p.sharedWithMe);
+    const own = st.peers.filter((p) => !p.sharedWithMe && !p.guest);
+    if (shared.length && !own.length) return new Set(shared.map((p) => p.userId)).size;
+    return new Set([st.self?.userId, ...own.map((p) => p.userId)].filter(Boolean)).size;
+  }
+
+  private joinView(): JoinView | null {
+    const j = this.joining;
+    if (!j) return null;
+    const p = joinProgress(j, this.joinFacts());
+    return { from: j.code.from, kind: j.code.kind, links: j.code.links.length, accepted: p.accepted, opened: j.opened > p.accepted, done: p.done };
+  }
+
+  private joinFacts() {
+    const shared = (this.status?.peers || []).filter((p) => p.sharedWithMe).flatMap((p) => [p.hostName, p.dnsName.split('.')[0]]);
+    return { connected: this.ts.stage === 'connected', tailnet: this.ts.tailnet || null, shared };
   }
 
   private emit() {
@@ -276,6 +315,8 @@ export class OnlineService {
         }
         this.setTs({ ...base, stage: 'connected', authUrl: null });
         await this.presence.bind(st.self.ip);
+        void this.advanceJoin();
+        void this.refreshTeam();
       } else {
         await this.presence.bind(null);
         if (st.backendState === 'NeedsMachineAuth') {
@@ -998,6 +1039,12 @@ export class OnlineService {
   async saveCredential(raw: string): Promise<OnlineResult<{ expires: string | null }>> {
     try {
       const { expires } = await this.credentials.save(String(raw || '').slice(0, 300));
+      // A token of another network would send every friend to the wrong place.
+      const team = this.ts.stage === 'connected' ? await this.refreshTeam(true) : { ok: true as const };
+      if (!team.ok && team.code === 'other-network') {
+        this.clearCredential();
+        return team;
+      }
       this.emit();
       return { ok: true, expires };
     } catch (err: any) {
@@ -1007,19 +1054,148 @@ export class OnlineService {
 
   clearCredential(): OnlineResult {
     this.credentials.clear();
+    this.team = null;
     this.emit();
     return { ok: true };
   }
 
-  async invite(kind: OnlineMode): Promise<OnlineResult<{ url: string }>> {
+  private inviteFailure(err: any): { ok: false; code: string; detail?: string } {
+    return { ok: false, code: err instanceof InviteError ? err.code : 'api', detail: err instanceof InviteError ? err.message : undefined };
+  }
+
+  /** Places taken, and which invitations were used. Only the owner's PC can ask Tailscale. */
+  async refreshTeam(force = false): Promise<OnlineResult> {
+    if (!this.credentials.view().saved || this.ts.stage !== 'connected') return { ok: false, code: 'no-credential' };
+    if (!force && Date.now() - this.teamAt < 60_000) return { ok: true };
+    this.teamAt = Date.now();
     try {
-      if (kind === 'sala') {
-        const nodeId = this.status?.self?.nodeId || '';
-        return { ok: true, url: await this.credentials.createDeviceInvite(nodeId) };
+      const team = await this.credentials.team(this.status?.self?.nodeId || '');
+      if (!team.owns) return { ok: false, code: 'other-network' };
+      this.team = { members: team.members, pending: team.pending };
+      const left: SentInvite[] = [];
+      for (const inv of this.sent) {
+        const used = await Promise.all(inv.links.map((id) => this.credentials.inviteUsed(inv.kind, id).catch(() => false)));
+        if (!used.every(Boolean)) left.push(inv);
       }
-      return { ok: true, url: await this.credentials.createUserInvite() };
+      if (left.length !== this.sent.length) this.keepSent(left);
+      this.emit();
+      return { ok: true };
     } catch (err: any) {
-      return { ok: false, code: err instanceof InviteError ? err.code : 'api', detail: err instanceof InviteError ? err.message : undefined };
+      return this.inviteFailure(err);
+    }
+  }
+
+  private keepSent(sent: SentInvite[]) {
+    this.sent = sent.slice(0, 30);
+    this.sentFile.write(this.sent);
+  }
+
+  /** "Convidar amigo novo": a code with Tailscale's own links inside. */
+  async createInvite(name: string, kind: 'member' | 'guest'): Promise<OnlineResult<{ code: string }>> {
+    try {
+      const nodeId = this.status?.self?.nodeId || '';
+      const team = await this.credentials.team(nodeId);
+      if (!team.owns) return { ok: false, code: 'other-network' };
+      this.team = { members: team.members, pending: team.pending };
+      if (kind === 'member' && team.members + team.pending >= MEMBER_LIMIT) return { ok: false, code: 'no-seat' };
+      const links: { url: string; device: string }[] = [];
+      const ids: string[] = [];
+      if (kind === 'member') {
+        const inv = await this.credentials.createUserInvite();
+        links.push({ url: inv.url, device: '' });
+        ids.push(inv.id);
+      } else {
+        // Every PC that can host, this one first. Tailscale may refuse for other people's machines: then only mine.
+        const devices = [...team.devices.filter((d) => d.id === nodeId), ...team.devices.filter((d) => d.id !== nodeId)].slice(0, MEMBER_LIMIT);
+        for (const d of devices) {
+          try {
+            const inv = await this.credentials.createDeviceInvite(d.id);
+            links.push({ url: inv.url, device: d.name });
+            ids.push(inv.id);
+          } catch (err) {
+            if (d.id === nodeId) throw err;
+          }
+        }
+      }
+      const from = (this.storage.getConfig().profile.name || 'Capivarii').slice(0, 32);
+      const code = packInvite({ kind, from, net: this.ts.tailnet || '', links });
+      this.keepSent([{ id: randomBytes(6).toString('hex'), name: name.trim().slice(0, 32), kind, code, at: Date.now(), links: ids }, ...this.sent]);
+      this.emit();
+      return { ok: true, code };
+    } catch (err: any) {
+      return this.inviteFailure(err);
+    }
+  }
+
+  async cancelInvite(id: string): Promise<OnlineResult> {
+    const inv = this.sent.find((x) => x.id === id);
+    if (!inv) return { ok: false, code: 'gone' };
+    await Promise.all(inv.links.map((link) => this.credentials.revokeInvite(inv.kind, link).catch(() => {})));
+    this.keepSent(this.sent.filter((x) => x !== inv));
+    this.emit();
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- using an invitation
+
+  useInvite(text: string): OnlineResult {
+    const code = readInvite(text);
+    if (!code) return { ok: false, code: 'bad-invite' };
+    this.setJoining({ code, opened: 0, openedAt: 0 });
+    void this.advanceJoin();
+    return { ok: true };
+  }
+
+  dropInvite(): OnlineResult {
+    this.setJoining(null);
+    return { ok: true };
+  }
+
+  private setJoining(j: Joining | null) {
+    this.joining = j;
+    this.joinFile.write(j);
+    this.emit();
+  }
+
+  /** Opens the invitation's next link in the browser: accepting there is the only click outside the app. */
+  openInvite(): OnlineResult {
+    const j = this.joining;
+    if (!j) return { ok: false, code: 'gone' };
+    const { accepted, done } = joinProgress(j, this.joinFacts());
+    const link = done ? null : j.code.links[accepted];
+    if (!link) return { ok: false, code: 'gone' };
+    this.setJoining({ ...j, opened: accepted + 1, openedAt: Date.now() });
+    void shell.openExternal(link.url);
+    return { ok: true };
+  }
+
+  /** Goes on without being asked. A guest signs in first and then accepts; a member's network needs the yes first. */
+  private async advanceJoin() {
+    const j = this.joining;
+    if (!j || this.busy || j.code.kind !== 'guest' || this.ts.stage !== 'connected') return;
+    const { accepted, done } = joinProgress(j, this.joinFacts());
+    if (!done && j.opened <= accepted) this.openInvite();
+  }
+
+  /** The window is in front again. If a member's invitation was open in the browser, the next step is the login. */
+  windowFocused() {
+    const j = this.joining;
+    if (!j || j.code.kind !== 'member' || !j.opened || this.busy || Date.now() - j.openedAt < 5000) return;
+    if (joinProgress(j, this.joinFacts()).done) return;
+    this.setJoining({ ...j, opened: 0 });
+    void (this.ts.stage === 'connected' ? this.joinOtherNetwork() : this.login());
+  }
+
+  /** "Sair da rede": this PC signs out. The account and the network stay as they are. */
+  async leaveNetwork(): Promise<OnlineResult> {
+    if (this.room || this.busy) return { ok: false, code: 'busy' };
+    try {
+      await this.cli.logout();
+      this.setJoining(null);
+      await this.refreshStatus();
+      return { ok: true };
+    } catch (err: any) {
+      return { ok: false, code: 'login', detail: String(err?.message || '') };
     }
   }
 }

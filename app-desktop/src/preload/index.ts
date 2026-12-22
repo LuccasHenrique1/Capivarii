@@ -184,7 +184,13 @@ export const api = {
     testRoom: () => ipcRenderer.invoke('online:testRoom'),
     saveCredential: (token: string) => ipcRenderer.invoke('online:saveCredential', token),
     clearCredential: () => ipcRenderer.invoke('online:clearCredential'),
-    invite: (kind: 'rede' | 'sala') => ipcRenderer.invoke('online:invite', kind),
+    createInvite: (name: string, kind: 'member' | 'guest') => ipcRenderer.invoke('online:createInvite', name, kind),
+    cancelInvite: (id: string) => ipcRenderer.invoke('online:cancelInvite', id),
+    useInvite: (code: string) => ipcRenderer.invoke('online:useInvite', code),
+    dropInvite: () => ipcRenderer.invoke('online:dropInvite'),
+    openInvite: () => ipcRenderer.invoke('online:openInvite'),
+    leaveNetwork: () => ipcRenderer.invoke('online:leaveNetwork'),
+    refreshTeam: () => ipcRenderer.invoke('online:refreshTeam'),
     openAdmin: (page: 'users' | 'machines' | 'keys' | 'download') => ipcRenderer.invoke('online:openAdmin', page),
     onUpdate: (callback: (view: any) => void) => {
       const listener = (_: any, data: any) => callback(data);

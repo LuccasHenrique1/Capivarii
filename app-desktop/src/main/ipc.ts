@@ -748,7 +748,14 @@ export function setupIpc(
   safeHandle('online:testRoom', () => online().testRoom());
   safeHandle('online:saveCredential', (_, raw: unknown) => online().saveCredential(str(raw, 300)));
   safeHandle('online:clearCredential', () => online().clearCredential());
-  safeHandle('online:invite', (_, kind: unknown) => (isMode(kind) ? online().invite(kind) : { ok: false, code: 'bad-request' }));
+  safeHandle('online:createInvite', (_, name: unknown, kind: unknown) => online().createInvite(str(name, 32), kind === 'member' ? 'member' : 'guest'));
+  safeHandle('online:cancelInvite', (_, id: unknown) => online().cancelInvite(str(id, 32)));
+  safeHandle('online:useInvite', (_, code: unknown) => online().useInvite(str(code, 8000)));
+  safeHandle('online:dropInvite', () => online().dropInvite());
+  safeHandle('online:openInvite', () => online().openInvite());
+  safeHandle('online:leaveNetwork', () => online().leaveNetwork());
+  safeHandle('online:refreshTeam', () => online().refreshTeam(true));
+  mainWindow.on('focus', () => onlineService?.windowFocused());
   safeHandle('online:openAdmin', (_, page: unknown) => {
     const pages: Record<string, string> = {
       users: 'https://login.tailscale.com/admin/users',

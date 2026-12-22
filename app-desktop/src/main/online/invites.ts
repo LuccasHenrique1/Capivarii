@@ -121,14 +121,61 @@ export class CredentialStore {
     return { expires };
   }
 
-  /** Rede Capivarias: a user invite to my tailnet (no e-mail is sent; we return the link). */
-  async createUserInvite(): Promise<string> {
+  /**
+   * The network as its owner sees it. `owns` is false when the token belongs to another network than this PC's: then
+   * every invitation would lead to the wrong place.
+   */
+  async team(nodeId: string): Promise<{ owns: boolean; members: number; pending: number; devices: { id: string; name: string }[] }> {
+    const token = this.token();
+    const [devices, users, invites] = await Promise.all([
+      apiFetch(token, 'GET', '/tailnet/-/devices'),
+      apiFetch(token, 'GET', '/tailnet/-/users'),
+      apiFetch(token, 'GET', '/tailnet/-/user-invites'),
+    ]);
+    const list = (r: { ok: boolean; status: number; body: string }, key: string | null): any[] => {
+      if (r.status === 401) throw new InviteError('expired', 'This token is expired or revoked');
+      if (!r.ok) throw new InviteError('api', safeApiError(r.status, r.body));
+      try {
+        const j = JSON.parse(r.body);
+        const v = key ? j?.[key] : j;
+        return Array.isArray(v) ? v : [];
+      } catch {
+        return [];
+      }
+    };
+    const all = list(devices, 'devices').filter((d) => !d.isExternal);
+    return {
+      owns: all.some((d) => d.nodeId === nodeId),
+      members: list(users, 'users').filter((u) => u.type !== 'shared' && u.status !== 'suspended').length,
+      pending: list(invites, null).length,
+      devices: all.filter((d) => /windows/i.test(String(d.os))).map((d) => ({ id: String(d.nodeId), name: String(d.name || d.hostname).split('.')[0] })),
+    };
+  }
+
+  /** Was a link used? A user invitation disappears from Tailscale's list once accepted. */
+  async inviteUsed(kind: 'member' | 'guest', id: string): Promise<boolean> {
+    const res = await apiFetch(this.token(), 'GET', `/${kind === 'member' ? 'user' : 'device'}-invites/${encodeURIComponent(id)}`);
+    if (res.status === 404) return true;
+    if (!res.ok) return false;
+    try {
+      return JSON.parse(res.body)?.accepted === true;
+    } catch {
+      return false;
+    }
+  }
+
+  async revokeInvite(kind: 'member' | 'guest', id: string): Promise<void> {
+    await apiFetch(this.token(), 'DELETE', `/${kind === 'member' ? 'user' : 'device'}-invites/${encodeURIComponent(id)}`);
+  }
+
+  /** A user invite to my tailnet (no e-mail is sent; we return the link). */
+  async createUserInvite(): Promise<NewInvite> {
     const res = await apiFetch(this.token(), 'POST', '/tailnet/-/user-invites', [{ role: 'member' }]);
     return inviteUrlFrom(res);
   }
 
-  /** Sala aberta: share this PC only (device invite, single use). */
-  async createDeviceInvite(nodeId: string): Promise<string> {
+  /** Share one PC (device invite, single use). */
+  async createDeviceInvite(nodeId: string): Promise<NewInvite> {
     if (!/^[A-Za-z0-9]{1,64}$/.test(nodeId)) throw new InviteError('no-device', 'This PC is not in a Tailscale network yet');
     const res = await apiFetch(this.token(), 'POST', `/device/${encodeURIComponent(nodeId)}/device-invites`, [
       { multiUse: false, allowExitNode: false },
@@ -137,21 +184,28 @@ export class CredentialStore {
   }
 }
 
-function inviteUrlFrom(res: { ok: boolean; status: number; body: string }): string {
+export interface NewInvite {
+  id: string;
+  url: string;
+}
+
+function inviteUrlFrom(res: { ok: boolean; status: number; body: string }): NewInvite {
   if (res.status === 401 || res.status === 403) throw new InviteError('rejected', `Tailscale refused the invite (${safeApiError(res.status, res.body)})`);
   if (!res.ok) throw new InviteError('api', safeApiError(res.status, res.body));
   let url = '';
+  let id = '';
   try {
     const j = JSON.parse(res.body);
     url = String((Array.isArray(j) ? j[0] : j)?.inviteUrl || '');
+    id = String((Array.isArray(j) ? j[0] : j)?.id || '');
   } catch {
     url = '';
   }
   if (!/^https:\/\/login\.tailscale\.com\/[A-Za-z0-9/_\-.?=&%]+$/.test(url)) throw new InviteError('api', 'Tailscale did not return an invite link');
-  return url;
+  return { id, url };
 }
 
-async function apiFetch(token: string, method: 'GET' | 'POST', route: string, body?: unknown) {
+async function apiFetch(token: string, method: 'GET' | 'POST' | 'DELETE', route: string, body?: unknown) {
   try {
     const res = await fetch(`${API}${route}`, {
       method,

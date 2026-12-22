@@ -62,6 +62,7 @@ export class TestNetCli extends TailscaleCli {
   }
 
   async up(): Promise<void> {}
+  async logout(): Promise<void> {}
   async networks(): Promise<TailscaleNetwork[]> {
     return [{ id: 'test', tailnet: 'test-net', account: `${this.me.name}@test`, selected: true }];
   }

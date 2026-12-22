@@ -199,6 +199,12 @@ export class TailscaleCli {
     return value;
   }
 
+  /** Signs this PC out of its network. */
+  async logout(): Promise<void> {
+    await run(this.exe(), ['logout'], 20000);
+    this.whoisCache.clear();
+  }
+
   /** `tailscale up` for a logged-in but stopped client. */
   async up(): Promise<void> {
     await run(this.exe(), ['up'], 20000);
