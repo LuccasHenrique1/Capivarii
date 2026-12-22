@@ -39,10 +39,13 @@ import { renderHomeScreen } from './js/screens/HomeScreen.js';
 import './js/home/homeStrings.js';
 import { preloadBox } from './js/home/openFlow.js';
 import { isInfoOpen, closeInfo } from './js/home/infoSheet.js';
-import { renderPanelPage } from './js/screens/PanelPages.js';
 import { openContextMenuAt } from './js/contextMenu.js';
 import { t, tCount, gamesLabel, applyStaticTranslations } from './js/i18n.js';
 import { EMUFII_ONLINE_ENABLED } from '../shared/online.js';
+import { renderFriendsScreen } from './js/screens/FriendsScreen.js';
+import { initSquad } from './js/squad/store.js';
+import { initSquadOverlay } from './js/squad/overlay.js';
+import { initHomeButton } from './js/squad/homeButton.js';
 import { initPlayerLabels } from './js/players/labels.js';
 import { initOnline, onOnline, getOnline, connected, capivariiFriendsOnline } from './js/online/onlineStore.js';
 import './js/online/onlineStrings.js';
@@ -340,6 +343,9 @@ async function bootstrap() {
     });
     initOnline();
     initPlayerLabels();
+    initSquadOverlay();
+    initHomeButton();
+    initSquad();
     updateOnlinePill();
   }
 
@@ -646,9 +652,8 @@ function renderCurrentScreen(screen: ScreenType, fresh = true) {
     case 'home':
       cleanupCurrentScreen = renderHomeScreen(targetView);
       break;
-    case 'sessions':
     case 'friends':
-      cleanupCurrentScreen = renderPanelPage(targetView, screen);
+      cleanupCurrentScreen = renderFriendsScreen(targetView);
       break;
     case 'session':
       cleanupCurrentScreen = renderSessionScreen(targetView) || null;
