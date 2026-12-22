@@ -2,6 +2,8 @@ import type { RomItem } from '../../main/library/scanner.js';
 import type { RemoteSession, WgTunnelInfo, FriendsReply } from '../../main/network/coordinator.js';
 import type { FriendRequestItem, SessionInviteEntry } from '../../main/library/storage.js';
 
+export type LibrarySort = 'az' | 'played' | 'date';
+
 export type ScreenType = 'splash' | 'home' | 'library' | 'sessions' | 'friends' | 'session' | 'settings';
 
 export interface InPanelFriendNotice {
@@ -32,8 +34,7 @@ export interface AppState {
     accent: 'caramel' | 'teal' | 'coral' | 'cyan' | 'purple' | 'green' | 'yellow' | 'red' | 'blue';
     animations: boolean;
     soundEffects: boolean;
-    libraryLayout: 'grid' | 'carousel' | 'list';
-    librarySort: 'az' | 'date' | 'console';
+    librarySort: LibrarySort;
     coordinatorUrl: string;
     customEmulatorPaths: Record<string, string>;
     hiddenRoms: string[];
@@ -111,8 +112,7 @@ class StateStore {
       accent: 'caramel',
       animations: true,
       soundEffects: true,
-      libraryLayout: 'carousel',
-      librarySort: 'console',
+      librarySort: 'az',
       coordinatorUrl: '',
       customEmulatorPaths: {},
       hiddenRoms: [],

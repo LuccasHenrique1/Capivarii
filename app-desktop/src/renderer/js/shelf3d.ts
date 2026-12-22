@@ -104,18 +104,76 @@ export function toDataUrl(url: string | null | undefined): Promise<string | null
   };
   entry = viaMain().then(async (r) => r ?? (await attempt(true)));
   dataUrlCache.set(url, entry);
+  // A miss (offline, host down) is not remembered: the next look tries again.
+  void entry.then((r) => r ?? dataUrlCache.delete(url));
   return entry;
+}
+
+/** Covers whose shape differs from the space they fill by more than this are fitted instead of stretched. */
+const FIT_TOLERANCE = 1.15;
+
+export function needsFit(width: number, height: number, aspect: number): boolean {
+  const ratio = width / height / aspect;
+  return Math.max(ratio, 1 / ratio) > FIT_TOLERANCE;
+}
+
+const fittedCache = new Map<string, Promise<string>>();
+
+/** The whole image centred over a blurred, darker copy of itself, in the shape of the case. */
+function fitToCase(dataUrl: string, aspect: number): Promise<string> {
+  const key = `${aspect.toFixed(3)}|${dataUrl}`;
+  const known = fittedCache.get(key);
+  if (known) return known;
+  const made = new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const { naturalWidth: w, naturalHeight: h } = img;
+      if (!w || !h || !needsFit(w, h, aspect)) return resolve(dataUrl);
+      const canvas = document.createElement('canvas');
+      canvas.height = 1024;
+      canvas.width = Math.round(1024 * aspect);
+      const ctx = canvas.getContext('2d')!;
+      const cover = Math.max(canvas.width / w, canvas.height / h) * 1.15;
+      ctx.filter = 'blur(28px) brightness(0.72)';
+      ctx.drawImage(img, (canvas.width - w * cover) / 2, (canvas.height - h * cover) / 2, w * cover, h * cover);
+      ctx.filter = 'none';
+      const contain = Math.min(canvas.width / w, canvas.height / h);
+      ctx.imageSmoothingEnabled = w > 64;
+      ctx.drawImage(img, (canvas.width - w * contain) / 2, (canvas.height - h * contain) / 2, w * contain, h * contain);
+      resolve(canvas.toDataURL('image/jpeg', 0.92));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+  fittedCache.set(key, made);
+  if (fittedCache.size > 60) fittedCache.delete(fittedCache.keys().next().value as string);
+  return made;
+}
+
+/**
+ * The front the 3D shelf and the box print on the case. Square art (the Switch covers) and custom images of any
+ * shape are fitted to the case, so nothing is cropped or stretched.
+ */
+export async function coverFront(rom: RomItem): Promise<string | null> {
+  const front = (await toDataUrl(rom.artworkUrl)) || (await toDataUrl(rom.fallbackArtworkUrl));
+  const aspect = front ? caseOf(rom) : null;
+  return front && aspect ? fitToCase(front, aspect) : front;
+}
+
+/** Names a game's case on the stage. The cover is part of it: the stage keeps prints and live cases by this key. */
+export function shelfKey(rom: RomItem): string {
+  return `${rom.id}|${rom.artworkUrl || ''}`;
 }
 
 export function shelfItemFor(rom: RomItem, element: HTMLElement, title: string, consoleName: string): ShelfItem {
   return {
-    key: rom.id,
+    key: shelfKey(rom),
     element,
     console: stageConsole(rom.console),
     consoleName,
     title,
     artwork: async (): Promise<Record<string, string>> => {
-      const front = (await toDataUrl(rom.artworkUrl)) || (await toDataUrl(rom.fallbackArtworkUrl));
+      const front = await coverFront(rom);
       return front ? { front } : {};
     },
   };

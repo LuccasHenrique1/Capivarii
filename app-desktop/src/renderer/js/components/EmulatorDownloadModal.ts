@@ -9,12 +9,7 @@ export async function ensureEmulator(consoleType: string): Promise<boolean> {
 
   try {
     const all = await emuApi.emulators.detectAll();
-    let emu = all[consoleType];
-
-    // GBA titles live under the DS folder, so either emulator entry may apply
-    if (!emu && (consoleType === 'DS' || consoleType === 'GBA')) {
-      emu = all['DS'] || all['GBA'];
-    }
+    const emu = all[consoleType];
 
     if (emu && emu.isInstalled) {
       return true;

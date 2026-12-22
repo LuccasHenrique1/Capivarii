@@ -9,9 +9,10 @@ import { nav, type PadButton } from '../navigation.js';
 import { resolveTheme } from '../theme.js';
 import { connected, getOnline, mountLive } from '../online/onlineStore.js';
 import { openInviteModal } from '../online/OnlineUi.js';
-import { createShelf, shelfItemFor, caseOf, type ShelfItem } from '../shelf3d.js';
+import { createShelf, shelfItemFor, shelfKey, caseOf, type ShelfItem } from '../shelf3d.js';
 import { openSettingsView } from './SettingsScreen.js';
 import { visibleRoms, romTitle, getConsoleFriendlyName, consoleOf, renderArtwork, romMenu, addRomFolder } from './LibraryScreen.js';
+import { openLibrary } from '../library/libraryView.js';
 import { openContextMenu } from '../contextMenu.js';
 import { openGame, isBoxOpen } from '../home/openFlow.js';
 import { openInfo, closeInfo, isInfoOpen } from '../home/infoSheet.js';
@@ -30,11 +31,6 @@ const DOCK: { icon: IconName; label: string; color: string; run: () => void }[] 
   { icon: 'settings', label: 'home_dock_settings', color: '#9aa3ad', run: () => store.navigate('settings') },
   { icon: 'power', label: 'home_dock_quit', color: '#ff6b6b', run: () => (window as any).emufii.window.close() },
 ];
-
-function openLibrary() {
-  store.set({ consoleFilter: 'ALL', searchQuery: '' });
-  store.navigate('library');
-}
 
 async function toggleTheme() {
   const settings = store.get().settings;
@@ -184,7 +180,7 @@ export function renderHomeScreen(container: HTMLElement): () => void {
         title.style.transform = `translateX(${Math.max(0, tile.offsetLeft - shift)}px)`;
       }
     }
-    shelf?.setItems(items, zone === 'shelf' ? games[selected]?.id ?? null : null);
+    shelf?.setItems(items, zone === 'shelf' ? (games[selected] ? shelfKey(games[selected]) : null) : null);
     const label = q('#homeDockLabel');
     if (label) label.textContent = zone === 'dock' ? t(DOCK[dockSel].label) : '';
     const focusEl = zone === 'shelf' ? tiles[selected] : dockBtns[dockSel];
@@ -293,7 +289,7 @@ export function renderHomeScreen(container: HTMLElement): () => void {
       if (e.shiftKey) openContextMenu(e.clientX, e.clientY, romMenu(games[i]));
       else openInfo(games[i]);
     });
-    tile.addEventListener('pointerenter', () => shelf?.hover(games[i]?.id ?? null));
+    tile.addEventListener('pointerenter', () => shelf?.hover(games[i] ? shelfKey(games[i]) : null));
   });
   shelfEl?.addEventListener('pointerleave', () => shelf?.hover(null));
   let lastWheel = 0;

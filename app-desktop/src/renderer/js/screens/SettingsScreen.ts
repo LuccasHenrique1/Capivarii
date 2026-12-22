@@ -529,29 +529,6 @@ function renderLibraryPage(state: any): string {
         </div>
       </div>
 
-      <!-- Default Layout -->
-      <div class="settings-clean-row" style="padding: 10px 16px;">
-        <div>
-          <div class="settings-label">${t('default_layout')}</div>
-          <div class="settings-sublabel">${t('default_layout_sub')}</div>
-        </div>
-        <div class="segmented-control">
-          <span class="segmented-glider"></span>
-          ${(() => {
-            const currentLayout = state.settings.libraryLayout || 'grid';
-            return ['grid', 'carousel', 'list']
-              .map(
-                (l) => `
-            <button class="segmented-item ${currentLayout === l ? 'active' : ''}" data-layout-val="${l}">
-              ${l === 'grid' ? t('layout_grid') : l === 'carousel' ? t('layout_shelf') : t('layout_list')}
-            </button>
-          `
-              )
-              .join('');
-          })()}
-        </div>
-      </div>
-
       <!-- Default Sorting -->
       <div class="settings-clean-row" style="padding: 10px 16px;">
         <div>
@@ -561,11 +538,11 @@ function renderLibraryPage(state: any): string {
         <div class="segmented-control">
           <span class="segmented-glider"></span>
           ${(() => {
-            const currentSort = state.settings.librarySort || 'console';
+            const currentSort = state.settings.librarySort;
             return [
-              { id: 'console', name: t('sort_console') },
               { id: 'az', name: t('sort_az') },
-              { id: 'date', name: t('sort_short_date') },
+              { id: 'played', name: t('lib_sort_played') },
+              { id: 'date', name: t('sort_date') },
             ]
               .map(
                 (s) => `
@@ -1134,24 +1111,6 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
       await emuApi.config.updateSettings({ hideIncompatible: checked });
       store.set({ settings: { ...store.get().settings, hideIncompatible: checked } });
       sfx.play('toggle');
-    });
-
-    // Layout switcher
-    container.querySelectorAll('[data-layout-val]').forEach((btn) => {
-      btn.addEventListener('click', async (e) => {
-        const target = e.currentTarget as HTMLElement;
-        if (target.classList.contains('active')) return;
-        sfx.play('toggle');
-        const seg = target.closest<HTMLElement>('.segmented-control');
-        if (seg) {
-          seg.querySelectorAll('.segmented-item').forEach((i) => i.classList.remove('active'));
-          target.classList.add('active');
-          updateSegmentedGlider(seg, true);
-        }
-        const val = target.dataset.layoutVal as any;
-        await emuApi.config.updateSettings({ libraryLayout: val });
-        store.set({ settings: { ...store.get().settings, libraryLayout: val } });
-      });
     });
 
     // Sorting switcher

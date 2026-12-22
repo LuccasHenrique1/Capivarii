@@ -8,7 +8,9 @@ import { t, getActiveLanguage } from '../i18n.js';
 import { openContextMenuAt } from '../contextMenu.js';
 import { onlineSupportFor } from '../../../shared/onlineTypes.js';
 import { mountGameRooms } from '../online/OnlineUi.js';
-import { romTitle, getConsoleFriendlyName, consoleOf, renderArtwork, romMenu, renameRom, parentDir } from '../screens/LibraryScreen.js';
+import { romTitle, getConsoleFriendlyName, consoleOf, renderArtwork, romTools, renameRom, parentDir } from '../screens/LibraryScreen.js';
+import { EMULATOR } from './emulatorNames.js';
+import { toast } from '../toast.js';
 import { icon } from './icons.js';
 
 let sheet: HTMLElement | null = null;
@@ -84,11 +86,12 @@ export function openInfo(rom: RomItem, play?: (rom: RomItem) => void) {
       <button class="info-icon-btn" data-act="folder" title="${esc(t('game_show_folder'))}" aria-label="${esc(t('game_show_folder'))}">${icon('folder', 18)}</button>
       <button class="info-icon-btn" data-act="more" title="${esc(t('game_more'))}" aria-label="${esc(t('game_more'))}">${icon('dots', 18)}</button>
     </div>
+    <div class="info-covers">${coverButtons(rom)}</div>
     <dl class="info-facts">
       ${title !== rom.displayName ? `<dt>${t('fact_original_title')}</dt><dd>${esc(rom.displayName)}</dd>` : ''}
       <dt>${t('fact_console')}</dt><dd>${esc(getConsoleFriendlyName(consoleOf(rom)))}</dd>
-      <dt>${t('info_emulator')}</dt><dd>${esc(support?.emulator || '—')}</dd>
-      <dt>${t('fact_game_id')}</dt><dd class="selectable">${esc(rom.titleId || rom.productCode || '—')}</dd>
+      <dt>${t('info_emulator')}</dt><dd>${esc(support?.emulator || EMULATOR[rom.console] || '—')}</dd>
+      <dt>${rom.console === 'Switch' ? 'Title ID' : t('fact_game_id')}</dt><dd class="selectable">${esc(rom.titleId || rom.productCode || '—')}</dd>
       <dt>${t('fact_size')}</dt><dd>${formatSize(rom.fileSizeBytes)}</dd>
       <dt>${t('info_last_played')}</dt><dd>${lastPlayed ? formatDate(lastPlayed, true) : t('info_never_played')}</dd>
       ${rom.addedAt > Date.UTC(2005, 0) ? `<dt>${t('fact_added')}</dt><dd>${formatDate(rom.addedAt)}</dd>` : ''}
@@ -112,12 +115,18 @@ export function openInfo(rom: RomItem, play?: (rom: RomItem) => void) {
   q('[data-act="play"]')?.addEventListener('click', () => {
     const play = onPlay;
     closeInfo(false);
-    if (play) play(rom);
-    else void import('./openFlow.js').then((m) => m.openGame(rom));
+    const now = current?.id === rom.id ? current : rom; // its cover may have changed on the sheet
+    if (play) play(now);
+    else void import('./openFlow.js').then((m) => m.openGame(now));
   });
   q('[data-act="rename"]')?.addEventListener('click', () => renameRom(rom));
   q('[data-act="folder"]')?.addEventListener('click', () => (window as any).emufii.library.openPath(parentDir(rom.filePath)));
-  q('[data-act="more"]')?.addEventListener('click', (e) => openContextMenuAt(e.currentTarget as HTMLElement, romMenu(rom).slice(3)));
+  q('[data-act="more"]')?.addEventListener('click', (e) => openContextMenuAt(e.currentTarget as HTMLElement, romTools(rom)));
+
+  q('.info-covers')?.addEventListener('click', (e) => {
+    const act = (e.target as HTMLElement).closest<HTMLElement>('[data-cover]')?.dataset.cover;
+    if (act) void changeCover(act as CoverAction);
+  });
 
   const roomsHost = q('#infoRooms');
   const stopRooms = roomsHost
@@ -138,6 +147,60 @@ export function openInfo(rom: RomItem, play?: (rom: RomItem) => void) {
   el.setAttribute('aria-hidden', 'false');
   requestAnimationFrame(() => el.classList.add('on'));
   setTimeout(() => q('[data-act="play"]')?.focus({ preventScroll: true }), 60);
+}
+
+type CoverAction = 'pick' | 'refresh' | 'remove';
+let coverBusy = false;
+
+function coverButtons(rom: RomItem): string {
+  const custom = !!rom.customCover;
+  return `
+    <button data-cover="pick">${icon('photo', 16)}${esc(t('cover_change'))}</button>
+    <button data-cover="refresh" ${custom ? `disabled title="${esc(t('cover_refresh_custom'))}"` : ''}>${icon('refresh', 16)}${esc(t('cover_refresh'))}</button>
+    ${custom ? `<button data-cover="remove">${icon('x', 16)}${esc(t('cover_remove'))}</button>` : ''}`;
+}
+
+/** Changes the cover of the game on the sheet; the Home, the Library and an open box follow. */
+async function changeCover(action: CoverAction) {
+  if (coverBusy || !current) return;
+  const before = current;
+  const library = (window as any).emufii.library;
+  const call = { pick: library.pickCover, refresh: library.refreshCover, remove: library.removeCover }[action];
+  coverBusy = true;
+  sheet?.querySelector('.info-covers')?.classList.add('busy');
+  try {
+    const res: { ok: boolean; code?: string; rom?: RomItem | null; found?: boolean } = await call(before.filePath);
+    if (!res.ok) {
+      if (res.code !== 'canceled') toast(t(`cover_err_${(res.code || 'unreadable').replace(/-/g, '_')}`), 'error');
+      return;
+    }
+    const rom = res.rom;
+    if (!rom) return;
+    store.set({ roms: store.get().roms.map((r) => (r.id === rom.id ? rom : r)) });
+    if (current?.id === rom.id) {
+      current = rom;
+      const cover = sheet?.querySelector<HTMLElement>('.info-cover');
+      if (cover) {
+        cover.style.removeProperty('--art');
+        cover.innerHTML = renderArtwork(rom, 'rom-artwork');
+      }
+      const buttons = sheet?.querySelector<HTMLElement>('.info-covers');
+      if (buttons) {
+        buttons.innerHTML = coverButtons(rom);
+        buttons.querySelector<HTMLElement>(`[data-cover="${action === 'remove' ? 'pick' : action}"]`)?.focus({ preventScroll: true });
+      }
+    }
+    void import('./openFlow.js').then((m) => m.refreshBoxCover(rom));
+    const missing = action === 'refresh' && !res.found;
+    if (!missing) sfx.synth('enter');
+    toast(t(missing ? 'cover_not_found' : `cover_done_${action}`), missing ? 'info' : 'success', 3000);
+  } catch (err) {
+    console.error('Cover change failed:', err);
+    toast(t('cover_err_unreadable'), 'error');
+  } finally {
+    coverBusy = false;
+    sheet?.querySelector('.info-covers')?.classList.remove('busy');
+  }
 }
 
 export function closeInfo(sound = true) {

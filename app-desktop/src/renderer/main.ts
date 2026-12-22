@@ -4,15 +4,14 @@ import { sfx } from './js/sfx.js';
 import { nav, isEditable } from './js/navigation.js';
 import { renderSplashScreen } from './js/screens/SplashScreen.js';
 import {
-  renderLibraryScreen,
-  setLibraryLayout,
   consoleGroups,
   paletteFor,
   getConsoleFriendlyName,
-  getConsoleSlug,
+  consoleArtUrl,
   addRomFiles,
   addRomFolder,
   addGamePaths,
+  rescanLibrary,
 } from './js/screens/LibraryScreen.js';
 import { renderSessionScreen } from './js/screens/SessionScreen.js';
 import { renderSettingsScreen, resetSettingsView } from './js/screens/SettingsScreen.js';
@@ -33,6 +32,9 @@ import { closeContextMenu } from './js/contextMenu.js';
 import { toast } from './js/toast.js';
 import { withTransition } from './js/motion.js';
 import { esc } from './js/html.js';
+import { needsFit } from './js/shelf3d.js';
+import { renderLibraryScreen, leaveSearch, openSearch } from './js/library/libraryView.js';
+import './js/library/libraryStrings.js';
 import { renderHomeScreen } from './js/screens/HomeScreen.js';
 import './js/home/homeStrings.js';
 import { preloadBox } from './js/home/openFlow.js';
@@ -72,14 +74,11 @@ function goBack() {
   const state = store.get();
   if (state.currentScreen === 'session' || state.currentScreen === 'splash' || state.currentScreen === 'home') return;
   if (state.currentScreen === 'library') {
-    if (state.searchQuery) {
-      store.set({ searchQuery: '' });
-      return;
-    } else if (state.consoleFilter !== 'ALL') {
-      sfx.play('click');
-      store.set({ consoleFilter: 'ALL' });
-      return;
-    }
+    if (leaveSearch()) return;
+    // The Library always goes back to the Home, whatever opened it.
+    sfx.synth('back');
+    store.set({ currentScreen: 'home', screenHistory: [] });
+    return;
   }
   sfx.synth('back');
   if (!store.goBack()) store.navigate('home');
@@ -95,18 +94,8 @@ function toggleSettings() {
 }
 
 function focusLibrarySearch() {
-  const focus = () => {
-    const input = document.getElementById('librarySearch') as HTMLInputElement | null;
-    input?.focus();
-    input?.select();
-  };
   closeFloatingPanel();
-  if (store.get().currentScreen === 'library') {
-    focus();
-  } else if (store.get().currentScreen === 'settings') {
-    store.goBack();
-    setTimeout(focus, 260);
-  }
+  if (store.get().currentScreen !== 'session') openSearch();
 }
 
 function handleShortcuts(e: KeyboardEvent) {
@@ -136,23 +125,9 @@ function handleShortcuts(e: KeyboardEvent) {
     e.preventDefault();
     if (EMUFII_ONLINE_ENABLED) toggleFloatingPanel('sessions');
     else store.navigate('sessions');
-  } else if (mod && ['1', '2', '3'].includes(e.key) && screen === 'library') {
-    e.preventDefault();
-    setLibraryLayout((['grid', 'carousel', 'list'] as const)[Number(e.key) - 1]);
   } else if (e.key === 'F5') {
     e.preventDefault();
     rescanLibrary(true);
-  }
-}
-
-async function rescanLibrary(announce = false) {
-  try {
-    const scanned = await emuApi.library.scan();
-    store.set({ roms: scanned });
-    if (announce) toast(t('library_refreshed', { games: gamesLabel(scanned.length) }), 'success', 2500);
-  } catch (err) {
-    console.error('Scan failed:', err);
-    if (announce) toast(t('scan_failed'), 'error');
   }
 }
 
@@ -196,9 +171,13 @@ function setupImageFallbacks() {
     'load',
     (e) => {
       const img = e.target;
-      if (img instanceof HTMLImageElement && img.naturalWidth > 0 && img.naturalWidth <= 64) {
-        img.classList.add('pixel-art');
-      }
+      if (!(img instanceof HTMLImageElement) || !img.naturalWidth) return;
+      img.classList.toggle('pixel-art', img.naturalWidth <= 64);
+      // Art of another shape (square Switch covers, custom images) shows whole, over a blurred copy of itself.
+      if (!img.matches('.home-flat > .rom-artwork, .info-cover > .rom-artwork, .lib-cover > .rom-artwork')) return;
+      const fit = img.clientHeight > 0 && needsFit(img.naturalWidth, img.naturalHeight, img.clientWidth / img.clientHeight);
+      img.classList.toggle('art-fit', fit);
+      img.parentElement!.style.setProperty('--art', fit ? `url(${JSON.stringify(img.currentSrc || img.src)})` : 'none');
     },
     true
   );
@@ -398,7 +377,7 @@ async function bootstrap() {
     const key = libraryKey(state);
     const libraryChanged = key !== last;
     last = key;
-    const viewKey = `${state.consoleFilter}|${state.settings.libraryLayout}|${state.settings.librarySort}`;
+    const viewKey = `${state.consoleFilter}|${state.settings.librarySort}`;
     const viewChanged = viewKey !== lastView;
     lastView = viewKey;
 
@@ -487,8 +466,7 @@ function libraryKey(state: AppState): string {
     state.consoleFilter,
     state.searchQuery,
     state.roms.length,
-    state.roms.map((r) => r.id).join(','),
-    s.libraryLayout,
+    state.roms.map((r) => `${r.id}:${r.artworkUrl || ''}`).join(','),
     s.librarySort,
     s.theme,
     s.language,
@@ -591,7 +569,7 @@ function updateRail(state: AppState) {
           return `
           <button class="rail-console ${filter === g.console ? 'active' : ''}" data-console-filter="${esc(g.console)}" title="${esc(getConsoleFriendlyName(g.console))}">
             <span class="rail-console-thumb" style="background: linear-gradient(135deg, ${c1}, ${c2});">
-              <img src="assets/consoles/console_${getConsoleSlug(g.console)}_${light ? 'light' : 'dark'}.webp" alt="" draggable="false">
+              <img src="${consoleArtUrl(g.console, light)}" alt="" draggable="false">
             </span>
             <span class="rail-console-name">${esc(getConsoleFriendlyName(g.console))}</span>
             <span class="rail-console-count">${g.roms.length}</span>

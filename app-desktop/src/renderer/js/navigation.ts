@@ -7,8 +7,8 @@ export interface NavDelegate {
 type Modality = 'mouse' | 'keyboard' | 'gamepad';
 type Direction = 'up' | 'down' | 'left' | 'right';
 
-/** Logical buttons. A confirms, B goes back, + opens Information; L/R/U/D are the d-pad and left stick. */
-export type PadButton = 'A' | 'B' | '+' | 'L' | 'R' | 'U' | 'D';
+/** Logical buttons. A confirms, B goes back, + opens Information, X/Y/- are the Library's shortcuts; L/R/U/D are the d-pad and left stick. */
+export type PadButton = 'A' | 'B' | 'X' | 'Y' | '+' | '-' | 'L' | 'R' | 'U' | 'D';
 /** Handles a button before the generic focus navigation; returns true when it used it. */
 export type PadHook = (button: PadButton) => boolean;
 
@@ -118,7 +118,7 @@ class NavigationManager {
 
   focusFirst(root: ParentNode) {
     const first =
-      root.querySelector<HTMLElement>('[data-autofocus], .rom-cell, .folder-tile, .list-row, .carousel-card.active, .settings-nav-item.active') ||
+      root.querySelector<HTMLElement>('[data-autofocus], .settings-nav-item.active') ||
       this.candidates(root)[0];
     if (first && this.modality !== 'mouse') this.focus(first);
   }
@@ -142,7 +142,7 @@ class NavigationManager {
 
     const current = document.activeElement as HTMLElement | null;
     if (!current || current === document.body || !items.includes(current)) {
-      const preferred = layer.querySelector<HTMLElement>('.rom-cell, .folder-tile, .list-row, .carousel-card.active');
+      const preferred = layer.querySelector<HTMLElement>('.lib-card[tabindex="0"]');
       this.focus(preferred && items.includes(preferred) ? preferred : items[0], true);
       return true;
     }
@@ -289,9 +289,12 @@ class NavigationManager {
       this.setModality('gamepad');
       if (!this.runHooks('B')) this.delegate?.onBack?.();
     }
-    if (edge(9)) {
+    // Like A and B, X and Y trade places between the two layouts.
+    const others: [number, PadButton][] = [[9, '+'], [8, '-'], [this.layout === 'xbox' ? 2 : 3, 'X'], [this.layout === 'xbox' ? 3 : 2, 'Y']];
+    for (const [index, button] of others) {
+      if (!edge(index)) continue;
       this.setModality('gamepad');
-      this.runHooks('+');
+      this.runHooks(button);
     }
 
     this.prevButtons = pressed;

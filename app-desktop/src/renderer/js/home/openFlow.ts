@@ -16,25 +16,14 @@ import { onlineSupportFor } from '../../../shared/onlineTypes.js';
 import { connected, getOnline, onlineApi } from '../online/onlineStore.js';
 import { errText, findLocalRom, friendName, openHostDialog, roomsForGame } from '../online/OnlineUi.js';
 import { romTitle, getConsoleFriendlyName, consoleOf } from '../screens/LibraryScreen.js';
-import { stageConsole, hasCase, toDataUrl } from '../shelf3d.js';
+import { stageConsole, hasCase, coverFront } from '../shelf3d.js';
 import { boxViewer, type BoxEvent } from './boxViewer.js';
 import { openInfo, closeInfo, isInfoOpen } from './infoSheet.js';
+import { EMULATOR } from './emulatorNames.js';
 import { icon } from './icons.js';
 
 type Mode = 'solo' | 'host' | 'join';
 type Phase = 'idle' | 'opening' | 'open' | 'inserting' | 'launching' | 'closing';
-
-/** Emulator each console opens in, for the black screen before the launch says which one it used. */
-const EMULATOR: Record<string, string> = {
-  Switch: 'Eden',
-  '3DS': 'Azahar',
-  DS: 'melonDS',
-  GBA: 'melonDS',
-  PSP: 'PPSSPP',
-  PS2: 'PCSX2',
-  Wii: 'Dolphin',
-  GameCube: 'Dolphin',
-};
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -118,7 +107,7 @@ export async function openGame(rom: RomItem, mode: Mode = 'solo') {
 }
 
 async function payloadFor(rom: RomItem) {
-  const front = (await toDataUrl(rom.artworkUrl)) || (await toDataUrl(rom.fallbackArtworkUrl));
+  const front = await coverFront(rom);
   return {
     console: stageConsole(rom.console),
     title: romTitle(rom),
@@ -184,6 +173,20 @@ async function openBox(rom: RomItem, quick: Mode | null) {
   setTimeout(() => {
     if (phase === 'open') $<HTMLButtonElement>('.box-acts .main')?.focus({ preventScroll: true });
   }, 60);
+}
+
+/** The cover of the game in the open box changed on the Information sheet: print the new one on the case. */
+export async function refreshBoxCover(rom: RomItem) {
+  if (current?.id !== rom.id) return;
+  current = rom;
+  if (phase !== 'open') return;
+  const my = seq;
+  const payload = await payloadFor(rom);
+  if (my !== seq || phase !== 'open') return;
+  const res = await boxViewer.open(payload);
+  if (my !== seq || phase !== 'open' || res !== 'ready') return;
+  boxViewer.reveal(true, 200);
+  boxViewer.set({ open: true });
 }
 
 function renderActs(rom: RomItem) {

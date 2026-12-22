@@ -258,6 +258,21 @@ body[data-screen='home'] .app-rail {
   margin: 0 0 6px;
 }
 
+/* Art of another shape than its frame: whole, over a blurred copy (main.ts sets --art). */
+.home-flat:has(> .art-fit)::before,
+.info-cover:has(> .art-fit)::before,
+.lib-cover:has(> .art-fit)::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  background: var(--art, none) center / cover;
+  filter: blur(14px) brightness(0.72);
+}
+.rom-artwork.art-fit {
+  position: relative;
+  object-fit: contain !important;
+}
+
 /* ---------- dock ---------- */
 .home-dockwrap {
   display: flex;
@@ -714,6 +729,34 @@ body[data-screen='home'] .app-rail {
 .info-online p {
   margin: 0 0 6px;
   font-size: 13px;
+}
+
+.info-covers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.info-covers button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: var(--plate-bg-low);
+  color: var(--ink-primary);
+  font: 700 13px var(--font-family);
+  cursor: pointer;
+}
+.info-covers button:hover:not(:disabled),
+.info-covers button:focus-visible {
+  box-shadow: 0 0 0 3px var(--home-acc);
+  outline: none;
+}
+.info-covers button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 body.reduce-motion .home *,

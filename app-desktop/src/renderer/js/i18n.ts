@@ -105,7 +105,7 @@ const en: Record<string, string> = {
 
   // Game context menu & dialogs
   menu_play: 'Play',
-  menu_open: 'Open game page',
+  menu_open: 'Open the box',
   menu_rename: 'Rename…',
   menu_restore_title: 'Restore original title',
   menu_copy_title: 'Copy title',
@@ -426,7 +426,7 @@ const ptBR: Record<string, string> = {
 
   // Game context menu & dialogs
   menu_play: 'Jogar',
-  menu_open: 'Abrir página do jogo',
+  menu_open: 'Abrir a caixa',
   menu_rename: 'Renomear…',
   menu_restore_title: 'Restaurar título original',
   menu_copy_title: 'Copiar título',

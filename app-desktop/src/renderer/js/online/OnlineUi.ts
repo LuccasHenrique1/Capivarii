@@ -822,6 +822,18 @@ export function roomsForGame(view: OnlineView | null, game: { title: string; con
   });
 }
 
+/** Friends in this game right now, alone or in a room (Library tags). My own other devices do not count. */
+export function friendsPlaying(view: OnlineView | null, game: { title: string; console: string; titleId?: string | null }): FriendView[] {
+  const id = (game.titleId || '').toUpperCase();
+  const want = normalize(game.title);
+  return (view?.friends || []).filter((f) => {
+    if (f.mine || !f.presence) return false;
+    const theirs = f.presence.room?.game || (f.presence.status === 'playing' ? f.presence.game : null);
+    if (!theirs || theirs.console !== game.console) return false;
+    return (!!id && (theirs.titleId || '').toUpperCase() === id) || normalize(theirs.title) === want;
+  });
+}
+
 /** Rooms friends are hosting for this game (Information sheet). */
 export function mountGameRooms(host: HTMLElement, game: { title: string; console: string; titleId?: string | null }): () => void {
   return mountLive(host, (view) => {
