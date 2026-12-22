@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
+import { app } from 'electron';
 import { EmulatorDownloader } from './downloader.js';
+import { addPcsx2Gamepad, pcsx2WindowsDataDir } from './pcsx2Config.js';
 
 export interface EmulatorInfo {
   name: string;
@@ -682,54 +684,19 @@ export class EmulatorManager {
     } catch {}
   }
 
-  static configurePcsx2Gamepad(): void {
+  /** Player 1 plays with the first controller too, unless the user already mapped one. */
+  static configurePcsx2Gamepad(exe: string): void {
     try {
-      const configDir = this.getPcsx2ConfigDir();
-      const iniPath = path.join(configDir, 'inis', 'PCSX2.ini');
+      const dir = process.platform === 'win32' ? pcsx2WindowsDataDir(exe, app.getPath('documents')) : this.getPcsx2ConfigDir();
+      const iniPath = path.join(dir, 'inis', 'PCSX2.ini');
+      // Before its first run PCSX2 has no settings; its setup wizard creates them and maps the controller itself.
       if (!fs.existsSync(iniPath)) return;
-      let content = fs.readFileSync(iniPath, 'utf8');
-
-      if (content.includes('[Pad1]')) {
-        const pad1Config = [
-          '[Pad1]',
-          'Type = DualShock2',
-          'InvertL = 0',
-          'InvertR = 0',
-          'Deadzone = 0',
-          'AxisScale = 1.33',
-          'LargeMotorScale = 1',
-          'SmallMotorScale = 1',
-          'ButtonDeadzone = 0',
-          'PressureModifier = 0.5',
-          'Up = SDL-0/DPadUp',
-          'Right = SDL-0/DPadRight',
-          'Down = SDL-0/DPadDown',
-          'Left = SDL-0/DPadLeft',
-          'Triangle = SDL-0/Y',
-          'Circle = SDL-0/B',
-          'Cross = SDL-0/A',
-          'Square = SDL-0/X',
-          'Select = SDL-0/Back',
-          'Start = SDL-0/Start',
-          'L1 = SDL-0/LeftShoulder',
-          'L2 = SDL-0/+TriggerLeft',
-          'R1 = SDL-0/RightShoulder',
-          'R2 = SDL-0/+TriggerRight',
-          'L3 = SDL-0/LeftStick',
-          'R3 = SDL-0/RightStick',
-          'LUp = SDL-0/-LeftY',
-          'LRight = SDL-0/+LeftX',
-          'LDown = SDL-0/+LeftY',
-          'LLeft = SDL-0/-LeftX',
-          'RUp = SDL-0/-RightY',
-          'RRight = SDL-0/+RightX',
-          'RDown = SDL-0/+RightY',
-          'RLeft = SDL-0/-RightX',
-        ].join('\n');
-        content = content.replace(/\[Pad1\][\s\S]*?(?=\n\[|$)/, pad1Config);
-        fs.writeFileSync(iniPath, content, 'utf8');
-      }
-    } catch {}
+      const before = fs.readFileSync(iniPath, 'utf8');
+      const after = addPcsx2Gamepad(before);
+      if (after !== before) fs.writeFileSync(iniPath, after, 'utf8');
+    } catch (err) {
+      console.error('Could not set up the PCSX2 controller:', err);
+    }
   }
 
   static configureMgbaEscape(): void {
@@ -921,7 +888,7 @@ export class EmulatorManager {
           break;
         case 'PS2':
           // PCSX2: -batch -fullscreen with gamepad configured
-          this.configurePcsx2Gamepad();
+          this.configurePcsx2Gamepad(exePath);
           args.push('-batch', '-fullscreen', options.romPath);
           break;
         case 'GameCube':
