@@ -251,7 +251,8 @@ export async function scanFile(filePath: string): Promise<RomItem | null> {
       ps2ElfCrc: identity.ps2ElfCrc,
       discId: identity.discId,
       fileSizeBytes: stats.size,
-      addedAt: stats.mtimeMs,
+      // A downloaded or unpacked game keeps an old modified date but gets a fresh creation date.
+      addedAt: Math.max(stats.mtimeMs, stats.birthtimeMs || 0),
       artworkUrl: artworkUrl,
       fallbackArtworkUrl: fallbackArtworkUrl,
     };

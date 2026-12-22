@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
+import { sevenZipPath } from '../tools/sevenZip.js';
 
 const execAsync = promisify(exec);
 
@@ -265,11 +266,8 @@ export class EmulatorDownloader {
 
   /** The 7za.exe shipped in resources/bin (installed app) or found in node_modules (dev run). */
   private static bundled7za(): string | null {
-    const candidates = [
-      path.join(process.resourcesPath || '', 'bin', '7za.exe'),
-      path.join(__dirname, '..', '..', 'node_modules', '7zip-bin', 'win', process.arch, '7za.exe'),
-    ];
-    return candidates.find((p) => fs.existsSync(p)) || null;
+    const p = sevenZipPath();
+    return p && /7za\.exe$/i.test(p) ? p : null;
   }
 
   private static async runDownload(

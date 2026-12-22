@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { Storage, ensureSpecialRomDirectory, getSpecialRomDirectory } from './library/storage.js';
 import { scanDirectory, scanFile, detectConsole, RomItem } from './library/scanner.js';
+import { addPaths } from './library/addPaths.js';
 import { CoordinatorClient } from './network/coordinator.js';
 import { WireGuardManager } from './network/wireguard.js';
 import { EmulatorManager } from './emulators/manager.js';
@@ -394,6 +395,17 @@ export function setupIpc(
       destination: destDir,
       importedFiles,
     };
+  });
+
+  safeHandle('library:addPaths', async (_, paths: string[]) => {
+    if (!Array.isArray(paths)) return [];
+    return addPaths(paths.slice(0, 200), {
+      addRomDirectory: (dir) => storage.addRomDirectory(dir),
+      addRomFile: (file) => storage.addRomFile(file),
+      romDirectories: () => storage.getConfig().settings.romDirectories || [],
+      specialRomDir: () => ensureSpecialRomDirectory(),
+      progress: (p) => send('library:addProgress', p),
+    });
   });
 
   safeHandle('library:addFile', async (_, filePath: string) => {

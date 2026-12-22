@@ -50,6 +50,13 @@ export function toast(message: string, kind: ToastKind = 'info', timeoutMs = kin
   getStack().appendChild(el);
   if (kind === 'error') sfx.play('notify');
   arm();
+  return {
+    dismiss,
+    setMessage: (text: string) => {
+      const m = el.querySelector('.toast-message');
+      if (m) m.textContent = text;
+    },
+  };
 }
 
 export function errorMessage(err: unknown, fallback: string): string {

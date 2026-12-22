@@ -380,24 +380,98 @@ function renderToolbar(state: AppState): string {
 export async function addRomFiles() {
   const emuApi = (window as any).emufii;
   const selected = await emuApi.dialog.selectRomFiles();
-  if (!selected?.length) return;
-  const dirs = store.get().settings.romDirectories || [];
-  const targetDir = dirs[0] || (await emuApi.library.getSpecialRomDirectory())?.path;
-  const res = await emuApi.library.importRomFiles(selected, targetDir);
-  const scanned = await emuApi.library.scan();
-  const config = await emuApi.config.get();
-  store.set({ roms: scanned, settings: { ...store.get().settings, romDirectories: config.settings.romDirectories } });
-  if (res?.count) toast(t('imported_games', { games: gamesLabel(res.count) }), 'success', 2500);
+  if (selected?.length) await addGamePaths(selected);
 }
 
 export async function addRomFolder() {
   const emuApi = (window as any).emufii;
   const selected = await emuApi.dialog.selectDirectory();
-  if (!selected) return;
-  await emuApi.library.addDirectory(selected);
-  const scanned = await emuApi.library.scan();
-  const config = await emuApi.config.get();
-  store.set({ roms: scanned, settings: { ...store.get().settings, romDirectories: config.settings.romDirectories } });
+  if (selected) await addGamePaths([selected]);
+}
+
+type AddOutcome =
+  | { path: string; kind: 'game'; title: string }
+  | { path: string; kind: 'folder' | 'archive'; count: number }
+  | { path: string; kind: 'emptyFolder'; unsupported: string[] }
+  | { path: string; kind: 'unsupported'; ext: string; system: string | null }
+  | { path: string; kind: 'archiveNoGame'; unsupported: string[] }
+  | { path: string; kind: 'missing' }
+  | { path: string; kind: 'error'; message: string };
+
+let adding = false;
+
+/**
+ * Adds game files, folders of games and .7z/.zip archives holding a game (unpacked into the
+ * Capivarii ROMs folder), then says what was added and, for anything that was not, why.
+ */
+export async function addGamePaths(paths: string[]) {
+  const emuApi = (window as any).emufii;
+  if (adding) {
+    toast(t('add_busy'), 'info');
+    return;
+  }
+  adding = true;
+  let progress: ReturnType<typeof toast> | null = null;
+  const stop = emuApi.library.onAddProgress?.((p: { name: string; percent: number }) => {
+    const text = t('add_unpacking', { name: p.name, percent: String(p.percent) });
+    if (p.percent >= 100) {
+      progress?.dismiss();
+      progress = null;
+    } else if (progress) progress.setMessage(text);
+    else progress = toast(text, 'info', 3_600_000);
+  });
+  try {
+    const results: AddOutcome[] = await emuApi.library.addPaths(paths);
+    const added = results.reduce(
+      (n, r) => n + (r.kind === 'game' ? 1 : r.kind === 'folder' || r.kind === 'archive' ? r.count : 0),
+      0
+    );
+    const config = await emuApi.config.get();
+    const scanned = await emuApi.library.scan();
+    store.set({ roms: scanned, settings: { ...store.get().settings, ...config.settings } });
+
+    if (added > 0) {
+      sfx.play('confirm');
+      toast(t('add_done', { games: gamesLabel(added) }), 'success', 3000);
+    }
+    const name = (p: string) => p.split(/[\\/]/).pop() || p;
+    for (const r of results) {
+      if (r.kind === 'unsupported') {
+        toast(
+          r.system ? t('add_other_system', { name: name(r.path), system: r.system }) : t('add_unknown_format', { name: name(r.path), ext: r.ext || '?' }),
+          'error',
+          9000
+        );
+      } else if (r.kind === 'missing') {
+        toast(t('add_missing', { name: name(r.path) || '?' }), 'error', 10000);
+      } else if (r.kind === 'archiveNoGame') {
+        toast(
+          r.unsupported.length ? t('add_archive_other', { name: name(r.path), system: r.unsupported.join(', ') }) : t('add_archive_nogame', { name: name(r.path) }),
+          'error',
+          9000
+        );
+      } else if (r.kind === 'emptyFolder') {
+        toast(
+          r.unsupported.length ? t('add_folder_other', { name: name(r.path), system: r.unsupported.join(', ') }) : t('add_folder_empty', { name: name(r.path) }),
+          'error',
+          9000
+        );
+      } else if (r.kind === 'error') {
+        const why = r.message === 'rar' ? t('add_err_rar') : r.message === 'no7z' ? t('add_err_no7z') : r.message;
+        toast(t('add_error', { name: name(r.path), why }), 'error', 10000);
+      } else if ((r.kind === 'folder' || r.kind === 'archive') && r.count === 0) {
+        toast(t('add_archive_nogame', { name: name(r.path) }), 'error', 9000);
+      }
+    }
+    if (!results.length) toast(t('nothing_to_add'), 'info');
+  } catch (err) {
+    console.error('Add games failed:', err);
+    toast(t('add_error', { name: '', why: String((err as Error)?.message || err) }), 'error');
+  } finally {
+    adding = false;
+    stop?.();
+    (progress as ReturnType<typeof toast> | null)?.dismiss();
+  }
 }
 
 export function romMenu(rom: RomItem): MenuEntry[] {

@@ -12,6 +12,7 @@ import {
   getConsoleSlug,
   addRomFiles,
   addRomFolder,
+  addGamePaths,
 } from './js/screens/LibraryScreen.js';
 import { renderSessionScreen } from './js/screens/SessionScreen.js';
 import { renderSettingsScreen, resetSettingsView } from './js/screens/SettingsScreen.js';
@@ -182,32 +183,10 @@ function setupDragAndDrop() {
     overlay?.classList.remove('visible');
     const files = Array.from(e.dataTransfer?.files || []);
     if (files.length === 0) return;
-
-    let added = 0;
-    for (const file of files) {
-      const filePath: string = emuApi.getPathForFile?.(file) || '';
-      if (!filePath) continue;
-      try {
-        const item = await emuApi.library.addFile(filePath);
-        if (item) {
-          added++;
-          continue;
-        }
-        await emuApi.library.removeFile(filePath);
-        await emuApi.library.addDirectory(filePath);
-        added++;
-      } catch {}
-    }
-
-    if (added > 0) {
-      sfx.play('confirm');
-      const config = await emuApi.config.get();
-      store.set({ settings: { ...store.get().settings, ...config.settings } });
-      await rescanLibrary();
-      toast(tCount('added_items', added), 'success', 2500);
-    } else {
-      toast(t('nothing_to_add'), 'info');
-    }
+    // A file dragged out of an archive window has no path on disk: send its name, so the
+    // main process can say it must be unpacked first.
+    const paths = files.map((file) => emuApi.getPathForFile?.(file) || file.name);
+    await addGamePaths(paths);
   });
 }
 

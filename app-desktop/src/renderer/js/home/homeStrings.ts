@@ -83,6 +83,20 @@ const ptBR: Record<string, string> = {
   home_pad_layout_sub: 'Nintendo: confirmar no botão da direita. Xbox: confirmar no botão de baixo.',
   home_pad_nintendo: 'Nintendo',
   home_pad_xbox: 'Xbox',
+
+  add_busy: 'Ainda adicionando os jogos anteriores…',
+  add_unpacking: 'Extraindo {name}… {percent}%',
+  add_done: '{games} adicionado(s) à biblioteca',
+  add_other_system: '{name}: é um jogo de {system}, que o Capivarii não roda.',
+  add_unknown_format: '{name}: o formato .{ext} não é um jogo que o Capivarii reconheça.',
+  add_missing: '{name}: esse arquivo não existe no disco. Se veio de dentro de um .zip/.7z/.rar aberto, extraia primeiro ou arraste o próprio .zip/.7z.',
+  add_archive_nogame: '{name}: não achei nenhum jogo compatível aí dentro.',
+  add_archive_other: '{name}: o jogo aí dentro é de {system}, que o Capivarii não roda.',
+  add_folder_empty: '{name}: a pasta não tem jogos compatíveis.',
+  add_folder_other: '{name}: a pasta só tem jogos de {system}, que o Capivarii não roda.',
+  add_error: 'Não deu para adicionar {name}: {why}',
+  add_err_rar: 'arquivos .rar precisam ser extraídos antes (com WinRAR ou 7-Zip).',
+  add_err_no7z: 'não achei o 7-Zip para extrair.',
 };
 
 const en: Record<string, string> = {
@@ -167,6 +181,20 @@ const en: Record<string, string> = {
   home_pad_layout_sub: 'Nintendo: confirm with the right button. Xbox: confirm with the bottom button.',
   home_pad_nintendo: 'Nintendo',
   home_pad_xbox: 'Xbox',
+
+  add_busy: 'Still adding the previous games…',
+  add_unpacking: 'Unpacking {name}… {percent}%',
+  add_done: 'Added {games} to your library',
+  add_other_system: '{name}: this is a {system} game, which Capivarii cannot run.',
+  add_unknown_format: '{name}: .{ext} is not a game format Capivarii knows.',
+  add_missing: '{name}: this file is not on disk. If it came from inside an open .zip/.7z/.rar, unpack it first or drop the .zip/.7z itself.',
+  add_archive_nogame: '{name}: no supported game inside.',
+  add_archive_other: '{name}: the game inside is for {system}, which Capivarii cannot run.',
+  add_folder_empty: '{name}: the folder has no supported games.',
+  add_folder_other: '{name}: the folder only has {system} games, which Capivarii cannot run.',
+  add_error: 'Could not add {name}: {why}',
+  add_err_rar: '.rar files must be unpacked first (with WinRAR or 7-Zip).',
+  add_err_no7z: '7-Zip was not found to unpack it.',
 };
 
 registerTranslations({ 'pt-BR': ptBR, en });

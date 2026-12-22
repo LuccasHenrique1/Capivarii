@@ -156,7 +156,15 @@ export class Storage {
 
     // Ensure Special ROM Directory exists and is registered in settings
     const specialRomDir = ensureSpecialRomDirectory();
-    let romDirs: string[] = loaded.settings?.romDirectories || [];
+    // Older builds saved a dropped file (or the bare name of one dragged out of an archive
+    // window) as a folder when it was not a game. Drop those; a missing absolute folder stays,
+    // since it may be on a drive that is not plugged in.
+    const isFile = (p: string) => {
+      try { return fs.statSync(p).isFile(); } catch { return false; }
+    };
+    let romDirs: string[] = (loaded.settings?.romDirectories || []).filter(
+      (d: unknown): d is string => typeof d === 'string' && path.isAbsolute(d) && !isFile(d)
+    );
     if (!romDirs.includes(specialRomDir)) {
       romDirs = [specialRomDir, ...romDirs];
     }
