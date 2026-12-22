@@ -37,7 +37,7 @@ export function savePlan(console: string, exe: string, romPath: string, document
     case 'PS2':
       return 'on-close';
     default:
-      return null; // Eden has no save states; PPSSPP refuses them while the ad hoc network is on.
+      return null; // Eden and Cemu have no save states; PPSSPP refuses them while the ad hoc network is on.
   }
 }
 

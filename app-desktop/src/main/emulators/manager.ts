@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { app } from 'electron';
 import { EmulatorDownloader } from './downloader.js';
 import { addPcsx2Gamepad, pcsx2WindowsDataDir, saveOnClose } from './pcsx2Config.js';
+import { cemuArgs, configureCemu } from './cemuConfig.js';
 import { askToClose, savePlan, saveState } from './gameExit.js';
 
 export interface EmulatorInfo {
@@ -844,6 +845,34 @@ export class EmulatorManager {
     };
   }
 
+  // --- Cemu ---
+  static detectCemu(customPath?: string): EmulatorInfo {
+    if (customPath && fs.existsSync(customPath)) {
+      return { name: 'Cemu', console: 'WiiU', executablePath: customPath, isInstalled: true };
+    }
+    const managed = EmulatorDownloader.getManagedPath('WiiU');
+    const candidates = managed ? [managed] : [];
+    if (os.platform() === 'linux') candidates.push('/usr/bin/cemu', 'flatpak run info.cemu.Cemu');
+    else if (os.platform() === 'win32') {
+      candidates.push(
+        path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Cemu', 'Cemu.exe'),
+        path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Cemu', 'Cemu.exe')
+      );
+    } else candidates.push('/Applications/Cemu.app/Contents/MacOS/Cemu');
+    const found = this.findBinary(candidates);
+    return { name: 'Cemu', console: 'WiiU', executablePath: found, isInstalled: !!found };
+  }
+
+  /** Cemu's first settings and controllers. A failure here is no reason not to open the game. */
+  static configureCemu(exe: string): void {
+    if (exe.startsWith('flatpak')) return;
+    try {
+      configureCemu(exe, exe === EmulatorDownloader.getManagedPath('WiiU'));
+    } catch (err) {
+      console.warn('Cemu settings:', err);
+    }
+  }
+
   static detectAll(customPaths: Record<string, string> = {}): Record<string, EmulatorInfo> {
     return {
       PSP: this.detectPpsspp(customPaths.PSP),
@@ -854,6 +883,7 @@ export class EmulatorManager {
       GBA: this.detectMgba(customPaths.GBA),
       '3DS': this.detectAzahar(customPaths['3DS']),
       Switch: this.detectEden(customPaths.Switch),
+      WiiU: this.detectCemu(customPaths.WiiU),
     };
   }
 
@@ -898,6 +928,9 @@ export class EmulatorManager {
         break;
       case 'Switch':
         emuInfo = this.detectEden(options.customExecutable || undefined);
+        break;
+      case 'WiiU':
+        emuInfo = this.detectCemu(options.customExecutable || undefined);
         break;
       default:
         return { success: false, message: `Unknown console: ${consoleType}` };
@@ -968,6 +1001,10 @@ export class EmulatorManager {
           } else {
             args.push('--fullscreen', options.romPath);
           }
+          break;
+        case 'WiiU':
+          this.configureCemu(exePath);
+          args.push(...cemuArgs(options.romPath));
           break;
         default:
           args.push(options.romPath);

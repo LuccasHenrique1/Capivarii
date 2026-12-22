@@ -91,6 +91,16 @@ export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
     winArchiveType: '7z',
     winBinaryNames: ['Dolphin.exe'],
   },
+  WiiU: {
+    name: 'Cemu',
+    console: 'WiiU',
+    linuxUrl: 'https://github.com/cemu-project/Cemu/releases/download/v2.6/Cemu-2.6-x86_64.AppImage',
+    archiveType: 'direct',
+    binaryName: 'cemu.AppImage',
+    winUrl: 'https://github.com/cemu-project/Cemu/releases/download/v2.6/cemu-2.6-windows-x64.zip',
+    winArchiveType: 'zip',
+    winBinaryNames: ['Cemu.exe'],
+  },
 };
 
 export class EmulatorDownloader {
@@ -363,7 +373,7 @@ export class EmulatorDownloader {
   static async downloadAll(
     onProgress?: (consoleType: string, percent: number, status: string) => void
   ): Promise<{ success: boolean; results: Record<string, boolean> }> {
-    const consoles = ['DS', 'GBA', 'PSP', '3DS', 'PS2', 'GameCube'];
+    const consoles = ['DS', 'GBA', 'PSP', '3DS', 'PS2', 'GameCube', 'WiiU'];
     const results: Record<string, boolean> = {};
 
     for (const c of consoles) {
