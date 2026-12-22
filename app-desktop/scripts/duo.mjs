@@ -3,6 +3,7 @@
 //   npm run pack:dev                       (once, and after each change)
 //   node scripts/duo.mjs                   lucas (member) + gui (guest)
 //   node scripts/duo.mjs lucas carol gui*  a star marks a guest
+//   node scripts/duo.mjs lucas gui*+       a plus: not in the network yet, to try signing in and invitations
 //   node scripts/duo.mjs --clean           forget the test profiles
 //
 // Each app gets its own data folder, APPDATA, user folder, debugging port and network address (127.0.47.x), all under
@@ -27,7 +28,7 @@ if (flag('clean')) {
 
 const names = args.filter((a) => !a.startsWith('--')).map((a) => a.toLowerCase());
 const people = names.length ? names : ['lucas', 'gui*'];
-const bad = people.find((p) => !/^[a-z]{2,12}\*?$/.test(p));
+const bad = people.find((p) => !/^[a-z]{2,12}\*?\+?$/.test(p));
 if (bad || people.length > 4) {
   console.error(bad ? `Not a name: ${bad}` : 'Four people at most.');
   process.exit(1);
@@ -44,7 +45,7 @@ if (!fs.existsSync(exe) || !code || !fs.readFileSync(code).includes('CAPIVARII_T
 const width = Number(value('width') || 960);
 const left = Number(value('left') || 0);
 people.forEach((person, i) => {
-  const name = person.replace('*', '');
+  const name = person.replace(/[*+]/g, '');
   const dir = path.join(base, name);
   const home = path.join(dir, 'home');
   const data = path.join(dir, 'data');
@@ -53,7 +54,7 @@ people.forEach((person, i) => {
   makeGames(games, name === 'carol' ? 'carol' : 'lucas');
   const config = path.join(data, 'config.json');
   if (!fs.existsSync(config)) {
-    fs.writeFileSync(config, JSON.stringify({ profile: { name: name[0].toUpperCase() + name.slice(1) }, settings: { romDirectories: [games], autoDownloadUpdates: false, onlineFirewallNoticeSeen: true } }));
+    fs.writeFileSync(config, JSON.stringify({ profile: { name: name[0].toUpperCase() + name.slice(1) }, settings: { romDirectories: [games], autoDownloadUpdates: false, onlineFirewallNoticeSeen: !person.includes('+') } }));
   }
   const port = 9470 + i;
   const child = spawn(exe, [`--remote-debugging-port=${port}`, ...(flag('mute') ? ['--mute-audio'] : [])], {
@@ -71,5 +72,5 @@ people.forEach((person, i) => {
     },
   });
   child.unref();
-  console.log(`${name}${person.endsWith('*') ? ' (guest)' : ''}: pid ${child.pid}, debugging port ${port}`);
+  console.log(`${name}${person.includes('*') ? ' (guest)' : ''}: pid ${child.pid}, debugging port ${port}`);
 });

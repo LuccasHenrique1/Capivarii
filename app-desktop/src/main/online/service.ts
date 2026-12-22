@@ -231,12 +231,12 @@ export class OnlineService {
     const j = this.joining;
     if (!j) return null;
     const p = joinProgress(j, this.joinFacts());
-    return { from: j.code.from, kind: j.code.kind, links: j.code.links.length, accepted: p.accepted, opened: j.opened > p.accepted, done: p.done };
+    return { from: j.code.from, kind: j.code.kind, links: j.code.links.length, accepted: p.accepted, opened: j.opened >= 0 && j.opened === p.next, done: p.done };
   }
 
   private joinFacts() {
     const shared = (this.status?.peers || []).filter((p) => p.sharedWithMe).flatMap((p) => [p.hostName, p.dnsName.split('.')[0]]);
-    return { connected: this.ts.stage === 'connected', tailnet: this.ts.tailnet || null, shared };
+    return { connected: this.ts.stage === 'connected', net: this.status?.suffix || null, shared };
   }
 
   private emit() {
@@ -389,7 +389,7 @@ export class OnlineService {
       if (!url && this.moving) this.moving.done = true;
       if (url) {
         this.setTs({ authUrl: url });
-        await shell.openExternal(url);
+        await this.openPage(url);
       }
       await this.refreshStatus();
       return { ok: true };
@@ -468,9 +468,14 @@ export class OnlineService {
     return this.moveTo(id);
   }
 
+  private async openPage(url: string): Promise<void> {
+    if (__CAPIVARII_DEV__ && this.testNet) return this.testNet.opened(url);
+    await shell.openExternal(url);
+  }
+
   openLoginAgain() {
     const url = this.ts.authUrl;
-    if (url && /^https:\/\/login\.tailscale\.com\//.test(url)) void shell.openExternal(url);
+    if (url && /^https:\/\/login\.tailscale\.com\//.test(url)) void this.openPage(url);
   }
 
   /** Start the official Tailscale app (which also starts its service), when the service is not running. */
@@ -1118,7 +1123,7 @@ export class OnlineService {
         }
       }
       const from = (this.storage.getConfig().profile.name || 'Capivarii').slice(0, 32);
-      const code = packInvite({ kind, from, net: this.ts.tailnet || '', links });
+      const code = packInvite({ kind, from, net: this.status?.suffix || '', links });
       this.keepSent([{ id: randomBytes(6).toString('hex'), name: name.trim().slice(0, 32), kind, code, at: Date.now(), links: ids }, ...this.sent]);
       this.emit();
       return { ok: true, code };
@@ -1130,7 +1135,12 @@ export class OnlineService {
   async cancelInvite(id: string): Promise<OnlineResult> {
     const inv = this.sent.find((x) => x.id === id);
     if (!inv) return { ok: false, code: 'gone' };
-    await Promise.all(inv.links.map((link) => this.credentials.revokeInvite(inv.kind, link).catch(() => {})));
+    // Gone from the list only once the links are dead.
+    try {
+      await Promise.all(inv.links.map((link) => this.credentials.revokeInvite(inv.kind, link)));
+    } catch (err: any) {
+      return this.inviteFailure(err);
+    }
     this.keepSent(this.sent.filter((x) => x !== inv));
     this.emit();
     return { ok: true };
@@ -1141,7 +1151,7 @@ export class OnlineService {
   useInvite(text: string): OnlineResult {
     const code = readInvite(text);
     if (!code) return { ok: false, code: 'bad-invite' };
-    this.setJoining({ code, opened: 0, openedAt: 0 });
+    this.setJoining({ code, opened: -1, openedAt: 0 });
     void this.advanceJoin();
     return { ok: true };
   }
@@ -1161,11 +1171,11 @@ export class OnlineService {
   openInvite(): OnlineResult {
     const j = this.joining;
     if (!j) return { ok: false, code: 'gone' };
-    const { accepted, done } = joinProgress(j, this.joinFacts());
-    const link = done ? null : j.code.links[accepted];
+    const { next } = joinProgress(j, this.joinFacts());
+    const link = j.code.links[next];
     if (!link) return { ok: false, code: 'gone' };
-    this.setJoining({ ...j, opened: accepted + 1, openedAt: Date.now() });
-    void shell.openExternal(link.url);
+    this.setJoining({ ...j, opened: next, openedAt: Date.now() });
+    void this.openPage(link.url);
     return { ok: true };
   }
 
@@ -1173,16 +1183,16 @@ export class OnlineService {
   private async advanceJoin() {
     const j = this.joining;
     if (!j || this.busy || j.code.kind !== 'guest' || this.ts.stage !== 'connected') return;
-    const { accepted, done } = joinProgress(j, this.joinFacts());
-    if (!done && j.opened <= accepted) this.openInvite();
+    const { done, next } = joinProgress(j, this.joinFacts());
+    if (!done && j.opened !== next) this.openInvite();
   }
 
   /** The window is in front again. If a member's invitation was open in the browser, the next step is the login. */
   windowFocused() {
     const j = this.joining;
-    if (!j || j.code.kind !== 'member' || !j.opened || this.busy || Date.now() - j.openedAt < 5000) return;
+    if (!j || j.code.kind !== 'member' || j.opened < 0 || this.busy || Date.now() - j.openedAt < 5000) return;
     if (joinProgress(j, this.joinFacts()).done) return;
-    this.setJoining({ ...j, opened: 0 });
+    this.setJoining({ ...j, opened: -1 });
     void (this.ts.stage === 'connected' ? this.joinOtherNetwork() : this.login());
   }
 

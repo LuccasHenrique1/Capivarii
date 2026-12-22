@@ -11,7 +11,9 @@ export interface InviteCode {
 }
 
 export const CODE_PREFIX = 'CAPI-';
-const LINK = /^https:\/\/login\.tailscale\.com\/[A-Za-z0-9/_\-.?=&%]{1,300}$/;
+// Only the two invitation pages. The same site also has pages that let someone ELSE's machine into your account
+// (/a/...), and the app opens these links by itself.
+export const INVITE_LINK = /^https:\/\/login\.tailscale\.com\/(?:admin\/invite|uinv)\/[A-Za-z0-9_-]{1,200}$/;
 // eslint-disable-next-line no-control-regex
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, max) : '');
 
@@ -32,7 +34,7 @@ export function readInvite(text: string): InviteCode | null {
     const links = v.l
       .slice(0, 8)
       .map((l: unknown) => (Array.isArray(l) ? { url: String(l[0]), device: clean(l[1], 64) } : { url: '', device: '' }))
-      .filter((l: { url: string }) => LINK.test(l.url));
+      .filter((l: { url: string }) => INVITE_LINK.test(l.url));
     if (!links.length) return null;
     return { kind: v.k === 'guest' ? 'guest' : 'member', from: clean(v.f, 32) || 'Capivarii', net: clean(v.n, 120), links };
   } catch {

@@ -34,6 +34,8 @@ export interface TsStatus {
   peers: TsPeer[];
   users: Map<string, TsUser>;
   tailnet: string | null;
+  /** The network's DNS suffix ("tail1234.ts.net"): names it without saying whose it is. */
+  suffix: string | null;
 }
 
 export interface TsWhois {
@@ -137,6 +139,7 @@ export function parseStatus(json: any): TsStatus {
     peers,
     users,
     tailnet: str(json?.CurrentTailnet?.Name, 120) || null,
+    suffix: suffix || null,
   };
 }
 

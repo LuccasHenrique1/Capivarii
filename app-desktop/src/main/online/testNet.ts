@@ -10,6 +10,8 @@ import { TailscaleCli } from './tailscale.js';
 interface Person {
   name: string;
   guest: boolean;
+  /** Not in the network yet: signs in and accepts invitations first. */
+  fresh: boolean;
   ip: string;
   nodeId: string;
 }
@@ -22,11 +24,37 @@ export class TestNetCli extends TailscaleCli {
     super();
     // The address comes from the name, not from the position: each app lists itself first.
     this.people = spec.split(',').map((raw) => {
-      const name = raw.replace('*', '').trim();
+      const name = raw.replace(/[*+]/g, '').trim();
       const n = [...name].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 199, 7) + 20;
-      return { name, guest: raw.includes('*'), ip: `127.0.47.${n}`, nodeId: `test-${name}` };
+      return { name, guest: raw.includes('*'), fresh: raw.includes('+'), ip: `127.0.47.${n}`, nodeId: `test-${name}` };
     });
     this.me = this.people[0];
+    this.signedIn = !this.me.fresh;
+    this.inside = !this.me.fresh;
+  }
+
+  private signedIn: boolean;
+  /** A member: in the friends' network. */
+  private inside: boolean;
+  private accepted = 0;
+  private invited = false;
+  private onLogin: ((ok: boolean) => void) | undefined;
+  /** What would have been opened in the browser. */
+  readonly pages: string[] = [];
+
+  /** The browser of the test: two seconds later the person has clicked. */
+  opened(url: string) {
+    this.pages.push(url);
+    console.log('[test] browser:', url);
+    setTimeout(() => {
+      if (url.includes('/uinv/')) this.invited = true;
+      else if (url.includes('/admin/invite/')) this.accepted++;
+      else {
+        this.signedIn = true;
+        this.inside = this.invited;
+        this.onLogin?.(true);
+      }
+    }, 2000);
   }
 
   static isTestAddress(ip: string): boolean {
@@ -43,16 +71,20 @@ export class TestNetCli extends TailscaleCli {
   }
 
   async status(): Promise<TsStatus> {
+    const users = new Map(this.people.map((p) => [p.name, { id: p.name, login: `${p.name}@test`, displayName: p.name }]));
+    if (!this.signedIn) return { backendState: 'NeedsLogin', authUrl: null, version: 'test', self: null, peers: [], tailnet: null, suffix: null, users };
+    const hosts = this.people.filter((p) => p !== this.me && !p.guest);
+    const reach = !this.me.fresh ? null : this.me.guest ? hosts.slice(0, this.accepted) : this.inside ? null : [];
     const peers: TsPeer[] = this.people
-      .filter((p) => p !== this.me && !(p.guest && this.me.guest))
+      .filter((p) => p !== this.me && !(p.guest && this.me.guest) && (!reach || reach.includes(p)))
       .map((p) => ({
         nodeId: p.nodeId, ip: p.ip, hostName: `pc-${p.name}`, dnsName: `pc-${p.name}.test.ts.net.`, userId: p.name, online: !p.guest,
         sharedWithMe: this.me.guest, guest: p.guest, lastSeen: null,
       }));
     return {
       backendState: 'Running', authUrl: null, version: 'test',
-      self: { nodeId: this.me.nodeId, ip: this.me.ip, hostName: `pc-${this.me.name}`, userId: this.me.name },
-      peers, tailnet: 'test-net', users: new Map(this.people.map((p) => [p.name, { id: p.name, login: `${p.name}@test`, displayName: p.name }])),
+      self: { nodeId: this.inside ? this.me.nodeId : `own-${this.me.name}`, ip: this.me.ip, hostName: `pc-${this.me.name}`, userId: this.me.name },
+      peers, tailnet: this.inside ? 'test-net' : `${this.me.name}@test`, suffix: this.inside ? 'test.ts.net' : 'own.ts.net', users,
     };
   }
 
@@ -66,7 +98,9 @@ export class TestNetCli extends TailscaleCli {
   async networks(): Promise<TailscaleNetwork[]> {
     return [{ id: 'test', tailnet: 'test-net', account: `${this.me.name}@test`, selected: true }];
   }
-  login(): Promise<string> {
-    return Promise.resolve('');
+  login(onExit?: (ok: boolean) => void): Promise<string> {
+    this.onLogin = onExit;
+    return Promise.resolve('https://login.tailscale.com/a/test');
   }
+  cancelLogin(): void {}
 }

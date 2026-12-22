@@ -34,25 +34,26 @@ export interface SentInvite {
 
 export interface Joining {
   code: InviteCode;
-  /** Links already opened in the browser. */
+  /** The link that is open in the browser, or -1. */
   opened: number;
   openedAt: number;
 }
 
 export interface JoinFacts {
   connected: boolean;
-  tailnet: string | null;
+  /** The network's DNS suffix. Its name would be the owner's e-mail. */
+  net: string | null;
   /** First label of the DNS name (or the host name) of machines other people shared with this PC. */
   shared: string[];
 }
 
 /** How far the friend is. `accepted` counts links; `done`: this PC can reach whoever invited. */
-export function joinProgress(j: Joining, f: JoinFacts): { accepted: number; done: boolean } {
+export function joinProgress(j: Joining, f: JoinFacts): { accepted: number; done: boolean; next: number } {
   if (j.code.kind === 'member') {
-    const done = f.connected && !!j.code.net && f.tailnet === j.code.net;
-    return { accepted: done ? 1 : 0, done };
+    const done = f.connected && !!j.code.net && f.net === j.code.net;
+    return { accepted: done ? 1 : 0, done, next: done ? -1 : 0 };
   }
   const have = new Set(f.shared.map((s) => s.toLowerCase()));
-  const accepted = f.connected ? j.code.links.filter((l) => have.has(l.device.toLowerCase())).length : 0;
-  return { accepted, done: accepted === j.code.links.length };
+  const missing = j.code.links.map((l, i) => (f.connected && have.has(l.device.toLowerCase()) ? -1 : i)).filter((i) => i >= 0);
+  return { accepted: j.code.links.length - missing.length, done: !missing.length, next: missing[0] ?? -1 };
 }

@@ -31,17 +31,19 @@ check('also from the middle of a message', m.readInvite(`Bora jogar!\n2. cole:\n
 check('other text is not an invitation', m.readInvite('oi') === null && m.readInvite('CAPI-' + 'x'.repeat(40)) === null);
 const evil = m.packInvite({ ...guest, links: [{ url: 'https://evil.example/admin/invite/x', device: 'a' }, { url: 'https://login.tailscale.com.evil.example/x', device: 'b' }] });
 check("only Tailscale's own links are let through", m.readInvite(evil) === null);
+check("a page that lets someone else's PC into the account is refused", m.readInvite(m.packInvite({ ...guest, links: [{ url: 'https://login.tailscale.com/a/1234abcd', device: 'a' }] })) === null);
 check('a file: link is refused', m.readInvite(m.packInvite({ ...guest, links: [{ url: 'file:///C:/x.exe', device: 'a' }] })) === null);
 
 // --- how far the friend is
-const j = { code: guest, opened: 0, openedAt: 0 };
-const at = (connected, tailnet, shared) => m.joinProgress(j, { connected, tailnet, shared });
+const j = { code: guest, opened: -1, openedAt: 0 };
+const at = (connected, net, shared) => m.joinProgress(j, { connected, net, shared });
+check('the next link is one still missing, whatever the order', at(true, 'x', ['pc-ana']).next === 0 && at(true, 'x', ['pc-joao']).next === 1);
 check('a guest accepts one PC at a time', at(true, 'x', ['PC-Joao']).accepted === 1 && !at(true, 'x', ['PC-Joao']).done);
 check('a guest is in with every PC', at(true, 'x', ['pc-joao', 'pc-ana']).done);
 check('signed out counts nothing', at(false, null, ['pc-joao', 'pc-ana']).accepted === 0);
 const member = { code: { kind: 'member', from: 'João', net: 'joao.github', links: [{ url: url('m'), device: '' }] }, opened: 0, openedAt: 0 };
-check('a member is in once in that network', m.joinProgress(member, { connected: true, tailnet: 'joao.github', shared: [] }).done);
-check('and not in another one', !m.joinProgress(member, { connected: true, tailnet: 'outra', shared: [] }).done);
+check('a member is in once in that network', m.joinProgress(member, { connected: true, net: 'joao.github', shared: [] }).done);
+check('and not in another one', !m.joinProgress(member, { connected: true, net: 'outra', shared: [] }).done);
 
 // --- the owner's PC
 const calls = [];
@@ -70,6 +72,10 @@ check("the token is of this PC's network", team.owns && !(await store.team('else
 const made = await store.createDeviceInvite('n1');
 check('an invitation has its link and id', made.url === url('new') && made.id === 'new' && calls.some((c) => c.startsWith('POST /device/n1/')), calls.join());
 check('a used invitation is noticed', (await store.inviteUsed('member', 'u1')) && (await store.inviteUsed('guest', 'd1')) && !(await store.inviteUsed('guest', 'd2')));
+world.invite.d1 = 404;
+check('canceling a link that is already gone is fine', await store.revokeInvite('guest', 'd1').then(() => true, () => false));
+world.status = 500;
+check('canceling that failed says so', await store.revokeInvite('guest', 'd2').then(() => false, () => true));
 world.status = 401;
 const err = await store.team('n1').catch((e) => e);
 check('an expired token says so', err?.code === 'expired');

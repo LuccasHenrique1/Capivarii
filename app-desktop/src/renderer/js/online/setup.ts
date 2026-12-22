@@ -39,6 +39,7 @@ registerTranslations({
     st_code_use: 'Usar convite',
     st_code_no: 'Sem convite? Peça o código para quem cuida da rede.',
     st_drop: 'Usar outro convite',
+    st_firewall: 'Se o Windows perguntar sobre a rede, clique em "Permitir acesso". Sem isso seus amigos não veem você.',
 
     nf_title: 'Convidar amigo novo',
     nf_name: 'Nome do amigo',
@@ -101,6 +102,7 @@ registerTranslations({
     st_code_use: 'Use invitation',
     st_code_no: 'No invitation? Ask whoever runs the network for a code.',
     st_drop: 'Use another invitation',
+    st_firewall: 'If Windows asks about the network, click "Allow access". Without it your friends cannot see you.',
 
     nf_title: 'Invite a new friend',
     nf_name: "Friend's name",
@@ -184,7 +186,9 @@ function setupHtml(v: OnlineView | null, another: boolean): string {
   else if (member) actions = join!.opened ? `${button('accept', t('st_btn_again'))}${button('accepted', t('st_btn_done'), 'sky')}` : button('accept', t('st_btn_accept'), 'sky');
   else if (!on) actions = button('login', t('st_login'), 'sky');
   else if (join) actions = button('accept', t(join.opened ? 'st_btn_again' : 'st_btn_accept'), 'sky');
-  const askCode = !join && installed && !(on && accepted) && stage !== 'logging-in';
+  // From the first moment: the message that comes with the code says to paste it here, and a member who pastes it
+  // first signs in only once.
+  const askCode = !join && !(on && accepted) && stage !== 'logging-in';
   const err = ts?.errorCode ? `<p class="st-err">${esc(t(`ts_err_${ts.errorCode}`) === `ts_err_${ts.errorCode}` ? t('ol_wiz_error') : t(`ts_err_${ts.errorCode}`))}</p>` : '';
   return `<h2 class="sq-h">${esc(t('st_title'))}</h2>${list}${err}
     ${stage === 'downloading' ? `<div class="sq-bar"><span style="width:${ts?.progress ?? 0}%"></span></div>` : ''}
@@ -195,6 +199,7 @@ function setupHtml(v: OnlineView | null, another: boolean): string {
         : ''
     }
     ${actions ? `<div class="sq-row st-actions">${actions}</div>` : ''}
+    ${v?.firewallNoticePending ? `<small>${esc(t('st_firewall'))}</small>` : ''}
     ${current >= 0 ? `<small>${esc(t('st_only'))}</small>` : ''}
     ${join && !join.done ? button('drop', t('st_drop'), 'ghost') : ''}`;
 }
@@ -251,6 +256,7 @@ export function openSetup(another = false) {
     else if (a === 'use') await useCode(host.querySelector<HTMLInputElement>('#stCode')?.value || '');
     else if (a === 'ready') {
       await api.dropInvite();
+      await api.dismissFirewallNotice();
       modal.close();
     }
     if (res && !res.ok && res.code) {

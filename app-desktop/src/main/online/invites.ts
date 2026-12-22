@@ -10,6 +10,7 @@
 import { safeStorage } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { INVITE_LINK } from '../../shared/inviteCode.js';
 
 const API = 'https://api.tailscale.com/api/v2';
 
@@ -165,7 +166,8 @@ export class CredentialStore {
   }
 
   async revokeInvite(kind: 'member' | 'guest', id: string): Promise<void> {
-    await apiFetch(this.token(), 'DELETE', `/${kind === 'member' ? 'user' : 'device'}-invites/${encodeURIComponent(id)}`);
+    const res = await apiFetch(this.token(), 'DELETE', `/${kind === 'member' ? 'user' : 'device'}-invites/${encodeURIComponent(id)}`);
+    if (!res.ok && res.status !== 404) throw new InviteError(res.status === 401 ? 'expired' : 'api', safeApiError(res.status, res.body));
   }
 
   /** A user invite to my tailnet (no e-mail is sent; we return the link). */
@@ -201,7 +203,7 @@ function inviteUrlFrom(res: { ok: boolean; status: number; body: string }): NewI
   } catch {
     url = '';
   }
-  if (!/^https:\/\/login\.tailscale\.com\/[A-Za-z0-9/_\-.?=&%]+$/.test(url)) throw new InviteError('api', 'Tailscale did not return an invite link');
+  if (!INVITE_LINK.test(url)) throw new InviteError('api', 'Tailscale did not return an invite link');
   return { id, url };
 }
 

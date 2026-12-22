@@ -5,7 +5,8 @@ import { esc } from '../html.js';
 import { sfx } from '../sfx.js';
 import { store } from '../state.js';
 import { icon } from '../home/icons.js';
-import { friendName } from '../online/OnlineUi.js';
+import { errText, friendName } from '../online/OnlineUi.js';
+import { toast } from '../toast.js';
 import { connected, getOnline, mountLive, onlineApi } from '../online/onlineStore.js';
 import { copyInvite, openNewFriend, openSetup } from '../online/setup.js';
 import { getConsoleFriendlyName } from './LibraryScreen.js';
@@ -256,7 +257,9 @@ export function renderFriendsScreen(container: HTMLElement): () => void {
       }
       case 'cancel':
         sfx.synth('back');
-        return onlineApi().cancelInvite(b.dataset.id);
+        return void onlineApi()
+          .cancelInvite(b.dataset.id)
+          .then((res: any) => res?.ok || toast(errText(res?.code || 'api', res?.detail), 'error'));
       case 'do': {
         const f = v?.friends.find((x) => x.id === b.dataset.id);
         if (f) await friendAct(f, b.dataset.do as FriendAction);
