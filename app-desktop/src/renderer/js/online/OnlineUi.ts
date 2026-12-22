@@ -55,7 +55,7 @@ function titleFor(rom: Rom): string {
   return store.get().settings.customTitles?.[rom.id] || rom.displayName;
 }
 
-function copyButtons(step: GuideStep): string {
+export function copyButtons(step: GuideStep): string {
   if (!step.copy?.length) return '';
   return `<div class="ol-copy-row">${step.copy
     .map(
@@ -68,7 +68,7 @@ function copyButtons(step: GuideStep): string {
     .join('')}</div>`;
 }
 
-function bindCopy(root: HTMLElement) {
+export function bindCopy(root: HTMLElement) {
   root.querySelectorAll<HTMLElement>('[data-copy]').forEach((b) =>
     b.addEventListener('click', async () => {
       try {
