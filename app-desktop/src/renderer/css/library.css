@@ -390,13 +390,9 @@ body[data-theme='light'] .lib {
   border-radius: 0 999px 999px 0;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
-.lib-tag.online {
-  background: #1d7f4d;
-}
-.lib-tag.open {
-  background: #5d6066;
-}
+/* Under the player label. */
 .lib-tag.friend {
+  top: 42px;
   background: #1f6fb5;
 }
 .lib-tag.new {

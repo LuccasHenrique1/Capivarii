@@ -4,6 +4,7 @@ import type { RomItem } from '../../../main/library/scanner.js';
 import { store } from '../state.js';
 import { sfx } from '../sfx.js';
 import { esc } from '../html.js';
+import { playersBlock, bindPlayersBlock } from '../players/labels.js';
 import { t, getActiveLanguage } from '../i18n.js';
 import { openContextMenuAt } from '../contextMenu.js';
 import { onlineSupportFor } from '../../../shared/onlineTypes.js';
@@ -87,6 +88,7 @@ export function openInfo(rom: RomItem, play?: (rom: RomItem) => void) {
       <button class="info-icon-btn" data-act="more" title="${esc(t('game_more'))}" aria-label="${esc(t('game_more'))}">${icon('dots', 18)}</button>
     </div>
     <div class="info-covers">${coverButtons(rom)}</div>
+    <section class="info-players">${playersBlock(rom)}</section>
     <dl class="info-facts">
       ${title !== rom.displayName ? `<dt>${t('fact_original_title')}</dt><dd>${esc(rom.displayName)}</dd>` : ''}
       <dt>${t('fact_console')}</dt><dd>${esc(getConsoleFriendlyName(consoleOf(rom)))}</dd>
@@ -128,6 +130,8 @@ export function openInfo(rom: RomItem, play?: (rom: RomItem) => void) {
     if (act) void changeCover(act as CoverAction);
   });
 
+  bindPlayersBlock(q('.info-players')!, () => current);
+
   const roomsHost = q('#infoRooms');
   const stopRooms = roomsHost
     ? mountGameRooms(roomsHost, { title, console: rom.console, titleId: rom.titleId || rom.productCode || null })
@@ -136,6 +140,12 @@ export function openInfo(rom: RomItem, play?: (rom: RomItem) => void) {
   const unsubscribe = store.subscribe(() => {
     const h = el.querySelector('.info-title');
     if (current && h && h.textContent !== romTitle(current)) h.textContent = romTitle(current);
+    // So does a label: corrected here, sent by a friend, or from a database that just arrived.
+    const now = store.get().roms.find((r) => r.id === current?.id);
+    if (now && JSON.stringify(now.players) !== JSON.stringify(current?.players)) {
+      current = now;
+      el.querySelector('.info-players')!.innerHTML = playersBlock(now);
+    }
   });
   cleanup = () => {
     stopRooms();

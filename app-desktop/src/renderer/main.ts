@@ -43,6 +43,7 @@ import { renderPanelPage } from './js/screens/PanelPages.js';
 import { openContextMenuAt } from './js/contextMenu.js';
 import { t, tCount, gamesLabel, applyStaticTranslations } from './js/i18n.js';
 import { EMUFII_ONLINE_ENABLED } from '../shared/online.js';
+import { initPlayerLabels } from './js/players/labels.js';
 import { initOnline, onOnline, getOnline, connected, capivariiFriendsOnline } from './js/online/onlineStore.js';
 import './js/online/onlineStrings.js';
 import { openSettingsView } from './js/screens/SettingsScreen.js';
@@ -338,6 +339,7 @@ async function bootstrap() {
       updateRail(store.get());
     });
     initOnline();
+    initPlayerLabels();
     updateOnlinePill();
   }
 

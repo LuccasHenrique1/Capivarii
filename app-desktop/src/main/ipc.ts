@@ -6,6 +6,8 @@ import { Storage, ensureSpecialRomDirectory, getSpecialRomDirectory } from './li
 import { scanDirectory, scanFile, detectConsole, RomItem } from './library/scanner.js';
 import { LibraryIndex } from './library/libraryIndex.js';
 import { addPaths } from './library/addPaths.js';
+import { PlayersService, type PlayersDb } from './players/service.js';
+import playersDb from './players/players-db.json' with { type: 'json' };
 import { CoordinatorClient } from './network/coordinator.js';
 import { WireGuardManager } from './network/wireguard.js';
 import { EmulatorManager } from './emulators/manager.js';
@@ -263,6 +265,19 @@ export function setupIpc(
 
   // --- Library Scanning & Metadata ---
   const libraryIndex = new LibraryIndex(app.getPath('userData'));
+
+  // Player labels. The library the window shows is kept here so new data can label it again.
+  let libraryItems: RomItem[] = [];
+  const players = new PlayersService(
+    path.join(app.getPath('userData'), 'players'),
+    playersDb as unknown as PlayersDb,
+    (url, init) => net.fetch(url, init),
+    () => void sendLabels()
+  );
+  const sendLabels = async () => {
+    libraryItems = await players.apply(libraryItems);
+    send('players:update', Object.fromEntries(libraryItems.map((i) => [i.filePath, i.players])));
+  };
   let scannedPaths = new Set<string>();
   safeHandle('library:scan', async () => {
     const cfg = storage.getConfig().settings;
@@ -292,7 +307,8 @@ export function setupIpc(
     }
 
     scannedPaths = new Set(items.map((i) => i.filePath));
-    return libraryIndex.apply(items);
+    libraryItems = await players.apply(libraryIndex.apply(items));
+    return libraryItems;
   });
 
   // Cover art for the 3D cases: the stage needs pixels it can read, and most cover hosts send no CORS
@@ -346,7 +362,7 @@ export function setupIpc(
   const knownRom = (romPath: unknown): romPath is string => typeof romPath === 'string' && scannedPaths.has(romPath);
   const romNow = async (romPath: string): Promise<RomItem | null> => {
     const item = await scanFile(romPath);
-    return item ? libraryIndex.apply([item])[0] : null;
+    return item ? (await players.apply(libraryIndex.apply([item])))[0] : null;
   };
 
   safeHandle('library:pickCover', async (e, romPath: unknown) => {
@@ -382,6 +398,15 @@ export function setupIpc(
     const rom = await romNow(romPath);
     const found = !!rom && !!((await loadArtwork(rom.artworkUrl)) || (await loadArtwork(rom.fallbackArtworkUrl)));
     return { ok: true, rom, found };
+  });
+
+  safeHandle('players:correct', async (_, romPath: unknown, correction: unknown, share: unknown) => {
+    const rom = libraryItems.find((i) => i.filePath === romPath);
+    if (!rom) return { ok: false, code: 'unknown-game' };
+    const saved = players.correct(rom, correction);
+    if (correction !== null && !saved) return { ok: false, code: 'bad-correction' };
+    await sendLabels();
+    return { ok: true, sent: false };
   });
 
   safeHandle('library:addDirectory', async (_, dir: string) => {

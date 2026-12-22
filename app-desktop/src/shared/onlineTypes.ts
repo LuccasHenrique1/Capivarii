@@ -45,7 +45,7 @@ export interface TailscaleNetwork {
 /** Rede Capivarias: everyone in the same tailnet. Sala aberta: the host shares only this PC (node sharing). */
 export type OnlineMode = 'rede' | 'sala';
 
-export type OnlineConsole = 'Switch' | '3DS' | 'GameCube' | 'Wii' | 'PSP' | 'PS2' | 'DS';
+export type OnlineConsole = 'Switch' | '3DS' | 'GameCube' | 'Wii' | 'PSP' | 'DS';
 
 export interface ConsoleOnlineSupport {
   emulator: string;
@@ -59,6 +59,7 @@ export interface ConsoleOnlineSupport {
   protocol: 'UDP' | 'TCP' | 'TCP/UDP';
 }
 
+// PS2 is not here on purpose: official PCSX2 has no online play (docs/etapa-5-confirmado.md).
 // Host-centric emulators (everyone connects to the host) work in Sala aberta. LAN-style ones need every PC
 // to reach every other PC, which node sharing does not allow, so they stay Rede-only.
 export const ONLINE_SUPPORT: Record<OnlineConsole, ConsoleOnlineSupport> = {
@@ -67,7 +68,6 @@ export const ONLINE_SUPPORT: Record<OnlineConsole, ConsoleOnlineSupport> = {
   GameCube: { emulator: 'Dolphin', rede: true, sala: true, experimental: true, port: 2626, protocol: 'TCP/UDP' },
   Wii: { emulator: 'Dolphin', rede: true, sala: true, experimental: true, port: 2626, protocol: 'TCP/UDP' },
   PSP: { emulator: 'PPSSPP', rede: true, sala: false, experimental: true, port: 27312, protocol: 'TCP/UDP' },
-  PS2: { emulator: 'PCSX2', rede: true, sala: false, experimental: true, port: 19072, protocol: 'UDP' },
   DS: { emulator: 'melonDS', rede: true, sala: false, experimental: true, port: 7064, protocol: 'UDP' },
 };
 

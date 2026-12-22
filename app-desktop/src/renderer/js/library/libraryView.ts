@@ -7,7 +7,8 @@ import { esc, initials } from '../html.js';
 import { t, gamesLabel, getActiveLanguage } from '../i18n.js';
 import { nav, isEditable, type PadButton } from '../navigation.js';
 import { openContextMenu, openContextMenuAt, type MenuEntry } from '../contextMenu.js';
-import { onlineSupportFor, type OnlineView } from '../../../shared/onlineTypes.js';
+import type { OnlineView } from '../../../shared/onlineTypes.js';
+import { playerPill, aboutText } from '../players/labels.js';
 import { connected, getOnline, onOnline } from '../online/onlineStore.js';
 import { friendName, friendsPlaying } from '../online/OnlineUi.js';
 import { toggleFloatingPanel, isFloatingPanelOpen } from '../components/FloatingPanel.js';
@@ -113,6 +114,9 @@ export function openSearch() {
 
 const gameRef = (rom: RomItem) => ({ title: romTitle(rom), console: rom.console, titleId: rom.titleId || rom.productCode || null });
 
+/** Known to play online with the squad: a game nobody has data about does not count. */
+const playsOnline = (rom: RomItem) => !!rom.players?.squad && rom.players.label !== 'unknown';
+
 function sorted(roms: RomItem[], sort: LibrarySort): RomItem[] {
   const history = store.get().settings.playHistory || {};
   const byTitle = (a: RomItem, b: RomItem) => romTitle(a).localeCompare(romTitle(b), getActiveLanguage(), { numeric: true });
@@ -126,7 +130,7 @@ function sections(state: AppState): Section[] {
   const view = getOnline();
   const played = sorted(roms.filter((r) => history[r.filePath]), 'played');
   const withFriend = (r: RomItem) => (friendsPlaying(view, gameRef(r)).length ? 1 : 0);
-  const online = sorted(roms.filter((r) => onlineSupportFor(r.console)), 'played').sort((a, b) => withFriend(b) - withFriend(a));
+  const online = sorted(roms.filter(playsOnline), 'played').sort((a, b) => withFriend(b) - withFriend(a));
   const added = sorted(roms, 'date');
   const list: Section[] = [
     { id: 'recent', title: t('lib_sec_recent'), icon: 'history', roms: played.slice(0, SHORT_SECTION), total: 0 },
@@ -149,7 +153,7 @@ const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 function results(state: AppState): RomItem[] {
   const words = fold(state.searchQuery).split(/\s+/).filter(Boolean);
   const list = visibleRoms(state).filter((r) => {
-    if (state.consoleFilter === ONLINE_FILTER ? !onlineSupportFor(r.console) : state.consoleFilter !== 'ALL' && consoleOf(r) !== state.consoleFilter) return false;
+    if (state.consoleFilter === ONLINE_FILTER ? !playsOnline(r) : state.consoleFilter !== 'ALL' && consoleOf(r) !== state.consoleFilter) return false;
     if (!words.length) return true;
     const text = fold([romTitle(r), r.displayName, r.fileName, r.console, getConsoleFriendlyName(r.console), r.titleId, r.productCode].filter(Boolean).join(' '));
     return words.every((w) => text.includes(w));
@@ -163,11 +167,9 @@ function tags(rom: RomItem, view: OnlineView | null): string {
   const friend = friendsPlaying(view, gameRef(rom))[0];
   const tag = (cls: string, key: string, params?: Record<string, string>) =>
     `<span class="lib-tag ${cls}" title="${esc(t(`${key}_tip`, params))}">${esc(t(key))}</span>`;
-  const main = friend
-    ? tag('friend', 'lib_tag_friend', { name: friendName(friend) })
-    : onlineSupportFor(rom.console)
-      ? tag('online', 'lib_tag_online')
-      : tag('open', 'lib_tag_open');
+  const main =
+    `<span class="lib-tag-pl" title="${esc(aboutText(rom.players, rom.console))}">${playerPill(rom.players, true)}</span>` +
+    (friend ? tag('friend', 'lib_tag_friend', { name: friendName(friend) }) : '');
   return main + (Date.now() - rom.addedAt < NEW_MS ? tag('new', 'lib_tag_new') : '');
 }
 
@@ -351,7 +353,7 @@ export function renderLibraryScreen(container: HTMLElement): () => void {
     const groups = consoleGroups(state);
     const chips = [
       ['ALL', t('lib_chip_all')],
-      ...(groups.some((g) => onlineSupportFor(g.console)) ? [[ONLINE_FILTER, t('lib_chip_online')]] : []),
+      ...(groups.some((g) => g.roms.some(playsOnline)) ? [[ONLINE_FILTER, t('lib_chip_online')]] : []),
       ...groups.map((g) => [g.console, getConsoleFriendlyName(g.console)]),
     ];
     const host = bar.querySelector<HTMLElement>('.lib-chips')!;

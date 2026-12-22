@@ -37,6 +37,15 @@ export const api = {
     selectExecutable: (name: string) => ipcRenderer.invoke('dialog:selectExecutable', name),
     selectAvatar: () => ipcRenderer.invoke('dialog:selectAvatar'),
   },
+  players: {
+    correct: (romPath: string, correction: unknown, share: boolean) => ipcRenderer.invoke('players:correct', romPath, correction, share),
+    onUpdate: (callback: (labels: unknown) => void) => {
+      const listener = (_: unknown, labels: unknown) => callback(labels);
+      ipcRenderer.on('players:update', listener);
+      return () => ipcRenderer.removeListener('players:update', listener);
+    },
+  },
+
   library: {
     scan: () => ipcRenderer.invoke('library:scan'),
     addFile: (filePath: string) => ipcRenderer.invoke('library:addFile', filePath),
