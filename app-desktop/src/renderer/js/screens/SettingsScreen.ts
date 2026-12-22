@@ -541,8 +541,8 @@ function renderLibraryPage(state: any): string {
             const currentSort = state.settings.librarySort;
             return [
               { id: 'az', name: t('sort_az') },
-              { id: 'played', name: t('lib_sort_played') },
-              { id: 'date', name: t('sort_date') },
+              { id: 'played', name: t('lib_sort_played_short') },
+              { id: 'date', name: t('lib_sort_added_short') },
             ]
               .map(
                 (s) => `

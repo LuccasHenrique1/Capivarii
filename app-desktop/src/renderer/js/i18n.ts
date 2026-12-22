@@ -273,7 +273,7 @@ const en: Record<string, string> = {
 
   // Settings: about
   about_card_title: 'Capivarii',
-  about_card_body: 'A launcher for standalone emulators made for the Capivarias friend group: a 3D shelf with real cases, local play and online play with friends over Tailscale.',
+  about_card_body: 'A launcher for standalone emulators made for the Capivarias friend group: 3D cases that really open, local play and online play with friends over Tailscale.',
   about_credits_title: 'Credits',
   about_credits_body: 'Capivarii is based on Emufii, by jojodogm-ctrl and contributors, and on the desktop version by Noobiez16.',
   about_link_emufii: 'Emufii (original project)',
@@ -594,7 +594,7 @@ const ptBR: Record<string, string> = {
 
   // Settings: about
   about_card_title: 'Capivarii',
-  about_card_body: 'Um lançador de emuladores feito para a turma das Capivarias: estante 3D com caixinhas de verdade, jogo local e online com os amigos pelo Tailscale.',
+  about_card_body: 'Um lançador de emuladores feito para a turma das Capivarias: caixinhas 3D que abrem de verdade, jogo local e online com os amigos pelo Tailscale.',
   about_credits_title: 'Créditos',
   about_credits_body: 'Capivarii é baseado no Emufii, de jojodogm-ctrl e colaboradores, e na versão desktop de Noobiez16.',
   about_link_emufii: 'Emufii (projeto original)',

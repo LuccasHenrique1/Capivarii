@@ -20,6 +20,10 @@ app.setPath('userData', path.join(app.getPath('appData'), 'Capivarii'));
 if (__CAPIVARII_DEV__ && process.env.CAPIVARII_USER_DATA) app.setPath('userData', process.env.CAPIVARII_USER_DATA);
 if (process.platform === 'win32') app.setAppUserModelId('io.github.luccashenrique1.capivarii');
 
+/** Size the interface is drawn for; larger windows magnify it. */
+const UI_WIDTH = 1060;
+const UI_HEIGHT = 640;
+
 let mainWindow: BrowserWindow | null = null;
 let installerWindow: BrowserWindow | null = null;
 const storage = new Storage();
@@ -113,7 +117,18 @@ function createWindow() {
   const indexPath = path.join(__dirname, '../renderer/index.html');
   mainWindow.loadFile(indexPath);
 
+  // Like a console on a TV, the interface grows with the window: this many points always fit in it.
+  const fitInterface = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const [width, height] = mainWindow.getContentSize();
+    const zoom = Math.max(1, Math.min(3, width / UI_WIDTH, height / UI_HEIGHT));
+    if (Math.abs(mainWindow.webContents.getZoomFactor() - zoom) > 0.005) mainWindow.webContents.setZoomFactor(zoom);
+  };
+  mainWindow.on('resize', fitInterface);
+  mainWindow.webContents.on('did-finish-load', fitInterface);
+
   mainWindow.once('ready-to-show', () => {
+    fitInterface();
     mainWindow?.show();
   });
 

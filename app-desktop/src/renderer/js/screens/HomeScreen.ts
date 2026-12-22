@@ -1,5 +1,5 @@
 // Início (etapa 3), after the approved prototype (docs/prototipo-inicio): session bar, a row of the 12 games
-// played last as 3D boxes plus "Todos os jogos", a dock of round buttons and the input hints.
+// played last as equal square cards plus "Todos os jogos", a dock of round buttons and the input hints.
 import type { RomItem } from '../../../main/library/scanner.js';
 import { store } from '../state.js';
 import { sfx } from '../sfx.js';
@@ -9,9 +9,8 @@ import { nav, type PadButton } from '../navigation.js';
 import { resolveTheme } from '../theme.js';
 import { connected, getOnline, mountLive } from '../online/onlineStore.js';
 import { openInviteModal } from '../online/OnlineUi.js';
-import { createShelf, shelfItemFor, shelfKey, caseOf, type ShelfItem } from '../shelf3d.js';
 import { openSettingsView } from './SettingsScreen.js';
-import { visibleRoms, romTitle, getConsoleFriendlyName, consoleOf, renderArtwork, romMenu, addRomFolder } from './LibraryScreen.js';
+import { visibleRoms, romTitle, renderArtwork, romMenu, addRomFolder } from './LibraryScreen.js';
 import { openLibrary } from '../library/libraryView.js';
 import { openContextMenu } from '../contextMenu.js';
 import { openGame, isBoxOpen } from '../home/openFlow.js';
@@ -89,7 +88,7 @@ export function renderHomeScreen(container: HTMLElement): () => void {
       <header class="home-top">
         <div class="home-people">
           <span class="home-avs" id="homeAvatars">${avatars()}</span>
-          <button class="home-add" id="homeInvite" aria-label="${esc(t('home_invite'))}" title="${esc(t('home_invite'))}">${icon('plus', 20)}</button>
+          <button class="home-add" id="homeInvite" aria-label="${esc(t('home_invite'))}" title="${esc(t('home_invite'))}">${icon('plus', 24)}</button>
           <span class="home-session" id="homeSession">${sessionLine()}</span>
           <div class="home-pop" id="homePop" role="dialog" aria-label="${esc(t('home_invite_title'))}"></div>
         </div>
@@ -106,15 +105,14 @@ export function renderHomeScreen(container: HTMLElement): () => void {
                <div class="home-shelf" id="homeShelf" data-own-arrows="x">
                  <div class="home-track" id="homeTrack">
                    ${games
-                     .map((r, i) => {
-                       const a = caseOf(r);
-                       return `<div class="home-tile${a ? ' case' : ''}" data-i="${i}" style="--a:${a || 0.7}" role="button" tabindex="-1" aria-label="${esc(romTitle(r))}">
+                     .map(
+                       (r, i) => `<div class="home-tile" data-i="${i}" role="button" tabindex="-1" aria-label="${esc(romTitle(r))}">
                          <div class="home-flat">${renderArtwork(r, 'rom-artwork')}</div>
-                       </div>`;
-                     })
+                       </div>`
+                     )
                      .join('')}
-                   <div class="home-all" data-i="${games.length}" role="button" tabindex="-1" aria-label="${esc(t('home_all_games'))}">
-                     <div>${icon('layout-grid', 36)}<span>${esc(t('home_all_games_tile')).replace('\n', '<br>')}</span></div>
+                   <div class="home-tile home-all" data-i="${games.length}" role="button" tabindex="-1" aria-label="${esc(t('home_all_games'))}">
+                     <div>${icon('layout-grid', 52)}<span>${esc(t('home_all_games_tile')).replace('\n', '<br>')}</span></div>
                    </div>
                  </div>
                </div>`
@@ -130,7 +128,7 @@ export function renderHomeScreen(container: HTMLElement): () => void {
         <nav class="home-dock" id="homeDock" aria-label="Menu" data-own-arrows="x">
           ${DOCK.map(
             (d, i) =>
-              `<button class="home-db" data-i="${i}" aria-label="${esc(t(d.label))}" style="color:${d.color}" tabindex="-1">${icon(d.icon, 26)}</button>`
+              `<button class="home-db" data-i="${i}" aria-label="${esc(t(d.label))}" style="color:${d.color}" tabindex="-1">${icon(d.icon, 32)}</button>`
           ).join('')}
         </nav>
         <div class="home-dlabel" id="homeDockLabel"></div>
@@ -148,18 +146,6 @@ export function renderHomeScreen(container: HTMLElement): () => void {
   const tiles = track ? Array.from(track.children) as HTMLElement[] : [];
   const dockBtns = Array.from(container.querySelectorAll<HTMLElement>('.home-db'));
   if (!games.length) zone = 'dock';
-
-  // 3D cases over the tiles (consoles without a case keep their flat cover).
-  const shelf = shelfEl && games.some((r) => caseOf(r)) ? createShelf(shelfEl) : null;
-  const items: ShelfItem[] = shelf
-    ? games
-        .map((r, i) => (caseOf(r) ? shelfItemFor(r, tiles[i], romTitle(r), getConsoleFriendlyName(consoleOf(r))) : null))
-        .filter((x): x is ShelfItem => !!x)
-    : [];
-  if (shelf) {
-    tiles.forEach((tile, i) => games[i] && caseOf(games[i]) && tile.classList.add('has-case'));
-    cleanups.push(() => shelf.dispose());
-  }
 
   let shift = 0;
   /** `byMouse`: the row only slides when the clicked game is cut off, so a second click finds it under the pointer. */
@@ -180,7 +166,6 @@ export function renderHomeScreen(container: HTMLElement): () => void {
         title.style.transform = `translateX(${Math.max(0, tile.offsetLeft - shift)}px)`;
       }
     }
-    shelf?.setItems(items, zone === 'shelf' ? (games[selected] ? shelfKey(games[selected]) : null) : null);
     const label = q('#homeDockLabel');
     if (label) label.textContent = zone === 'dock' ? t(DOCK[dockSel].label) : '';
     const focusEl = zone === 'shelf' ? tiles[selected] : dockBtns[dockSel];
@@ -289,9 +274,7 @@ export function renderHomeScreen(container: HTMLElement): () => void {
       if (e.shiftKey) openContextMenu(e.clientX, e.clientY, romMenu(games[i]));
       else openInfo(games[i]);
     });
-    tile.addEventListener('pointerenter', () => shelf?.hover(games[i] ? shelfKey(games[i]) : null));
   });
-  shelfEl?.addEventListener('pointerleave', () => shelf?.hover(null));
   let lastWheel = 0;
   shelfEl?.addEventListener(
     'wheel',
@@ -374,7 +357,7 @@ export function renderHomeScreen(container: HTMLElement): () => void {
   const pad = q('#homePad')!;
   cleanups.push(
     nav.onPadChange((on) => {
-      pad.innerHTML = `${icon(on ? 'device-gamepad' : 'keyboard', 18)} ${esc(t(on ? 'home_pad_on' : 'home_pad_off'))}`;
+      pad.innerHTML = `${icon(on ? 'device-gamepad' : 'keyboard', 22)} ${esc(t(on ? 'home_pad_on' : 'home_pad_off'))}`;
     })
   );
 

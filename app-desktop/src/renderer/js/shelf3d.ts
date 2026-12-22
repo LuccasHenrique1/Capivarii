@@ -1,40 +1,11 @@
-// Bridge between the desktop library and the Emufii 3.0 physical-media stage
-// (shared/physical-media/src/stage.js, bundled into vendor/emufii-stage.js).
-// The stage draws real 3D game cases over plain HTML tiles: each case follows its
-// tile on springs, sways with the speed it moves, and the selected one lifts forward.
+// Covers for the 3D cases of the Emufii 3.0 physical-media stage (shared/physical-media, bundled into
+// vendor/emufii-stage.js): which consoles have a case, its shape, and the image printed on its front.
 
 import type { RomItem } from '../../main/library/scanner.js';
-
-export interface ShelfItem {
-  key: string;
-  element: HTMLElement;
-  console: string;
-  consoleName: string;
-  title: string;
-  artwork: () => Promise<Record<string, string>>;
-}
-
-interface ShelfStageApi {
-  setItems(items: ShelfItem[], selectedKey: string | null): void;
-  hover(key: string | null): void;
-  turn(key: string, yaw: number, pitch: number): boolean;
-  release(): void;
-  dispose(): void;
-}
-
-interface CaseStageApi {
-  setItem(item: Omit<ShelfItem, 'element'> | null): void;
-  readonly consumedClick: boolean;
-  dispose(): void;
-}
 
 interface EmufiiStageApi {
   caseAspect(consoleName: string): number | null;
   hasCase(consoleName: string): boolean;
-  shelf(host: HTMLElement): ShelfStageApi | null;
-  single(host: HTMLElement, fit: HTMLElement | (() => HTMLElement | null), surface?: HTMLElement, before?: Element | null): CaseStageApi | null;
-  preload(consoleName: string): void;
-  refreshShelf(element: HTMLElement): void;
 }
 
 const api = (): EmufiiStageApi | null => (window as any).EmufiiStage || null;
@@ -56,7 +27,7 @@ export function hasCase(consoleType: string): boolean {
   }
 }
 
-/** Width / height of the closed case, used to size the tile the case stands on. */
+/** Width / height of the closed case. */
 export function caseAspect(consoleType: string): number | null {
   try {
     return api()?.caseAspect(stageConsole(consoleType)) ?? null;
@@ -112,9 +83,9 @@ export function toDataUrl(url: string | null | undefined): Promise<string | null
 /** Covers whose shape differs from the space they fill by more than this are fitted instead of stretched. */
 const FIT_TOLERANCE = 1.15;
 
-export function needsFit(width: number, height: number, aspect: number): boolean {
+export function needsFit(width: number, height: number, aspect: number, tolerance = FIT_TOLERANCE): boolean {
   const ratio = width / height / aspect;
-  return Math.max(ratio, 1 / ratio) > FIT_TOLERANCE;
+  return Math.max(ratio, 1 / ratio) > tolerance;
 }
 
 const fittedCache = new Map<string, Promise<string>>();
@@ -151,50 +122,13 @@ function fitToCase(dataUrl: string, aspect: number): Promise<string> {
 }
 
 /**
- * The front the 3D shelf and the box print on the case. Square art (the Switch covers) and custom images of any
+ * The front printed on the case. Square art (the Switch covers) and custom images of any
  * shape are fitted to the case, so nothing is cropped or stretched.
  */
 export async function coverFront(rom: RomItem): Promise<string | null> {
   const front = (await toDataUrl(rom.artworkUrl)) || (await toDataUrl(rom.fallbackArtworkUrl));
   const aspect = front ? caseOf(rom) : null;
   return front && aspect ? fitToCase(front, aspect) : front;
-}
-
-/** Names a game's case on the stage. The cover is part of it: the stage keeps prints and live cases by this key. */
-export function shelfKey(rom: RomItem): string {
-  return `${rom.id}|${rom.artworkUrl || ''}`;
-}
-
-export function shelfItemFor(rom: RomItem, element: HTMLElement, title: string, consoleName: string): ShelfItem {
-  return {
-    key: shelfKey(rom),
-    element,
-    console: stageConsole(rom.console),
-    consoleName,
-    title,
-    artwork: async (): Promise<Record<string, string>> => {
-      const front = await coverFront(rom);
-      return front ? { front } : {};
-    },
-  };
-}
-
-export function createShelf(host: HTMLElement): ShelfStageApi | null {
-  try {
-    return api()?.shelf(host) ?? null;
-  } catch (err) {
-    console.warn('3D shelf unavailable', err);
-    return null;
-  }
-}
-
-export function createSingleCase(host: HTMLElement, fit: HTMLElement): CaseStageApi | null {
-  try {
-    return api()?.single(host, fit) ?? null;
-  } catch (err) {
-    console.warn('3D case unavailable', err);
-    return null;
-  }
 }
 
 /** Aspect ratio of the 3D case for this game's console, or null when it keeps a flat cover. */

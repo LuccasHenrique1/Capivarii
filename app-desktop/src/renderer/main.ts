@@ -175,7 +175,9 @@ function setupImageFallbacks() {
       img.classList.toggle('pixel-art', img.naturalWidth <= 64);
       // Art of another shape (square Switch covers, custom images) shows whole, over a blurred copy of itself.
       if (!img.matches('.home-flat > .rom-artwork, .info-cover > .rom-artwork, .lib-cover > .rom-artwork')) return;
-      const fit = img.clientHeight > 0 && needsFit(img.naturalWidth, img.naturalHeight, img.clientWidth / img.clientHeight);
+      // The Home's square cards show the whole cover, even one that is almost square (DS).
+      const tolerance = img.parentElement!.matches('.home-flat') ? 1.05 : undefined;
+      const fit = img.clientHeight > 0 && needsFit(img.naturalWidth, img.naturalHeight, img.clientWidth / img.clientHeight, tolerance);
       img.classList.toggle('art-fit', fit);
       img.parentElement!.style.setProperty('--art', fit ? `url(${JSON.stringify(img.currentSrc || img.src)})` : 'none');
     },

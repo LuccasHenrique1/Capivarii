@@ -20,7 +20,7 @@ body[data-screen='home'] .app-rail {
   height: 100%;
   display: grid;
   grid-template-rows: auto 1fr auto auto;
-  padding: 18px 28px 14px;
+  padding: 14px 32px 12px;
   color: var(--ink-primary);
   user-select: none;
 }
@@ -44,13 +44,13 @@ body[data-screen='home'] .app-rail {
 }
 .home-av {
   position: relative;
-  width: 44px;
-  height: 44px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   display: grid;
   place-items: center;
   font-weight: 800;
-  font-size: 14px;
+  font-size: 17px;
   background: #f1c27d;
   color: #5a3a12;
   border: 3px solid var(--plate-bg);
@@ -77,8 +77,8 @@ body[data-screen='home'] .app-rail {
   border: 2px solid var(--bg-floor);
 }
 .home-add {
-  width: 44px;
-  height: 44px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   border: 2px dashed var(--ink-secondary);
   background: none;
@@ -95,7 +95,7 @@ body[data-screen='home'] .app-rail {
   color: var(--home-acc);
 }
 .home-session {
-  font-size: 13px;
+  font-size: 16px;
   color: var(--ink-secondary);
   margin-left: 4px;
 }
@@ -106,7 +106,7 @@ body[data-screen='home'] .app-rail {
   display: flex;
   align-items: center;
   gap: 16px;
-  font-size: 15px;
+  font-size: 22px;
   font-weight: 700;
 }
 .home-net {
@@ -115,7 +115,7 @@ body[data-screen='home'] .app-rail {
   gap: 6px;
   color: var(--ink-secondary);
   font-weight: 500;
-  font-size: 13px;
+  font-size: 16px;
 }
 .home-net b {
   width: 8px;
@@ -171,8 +171,9 @@ body[data-screen='home'] .app-rail {
   min-height: 0;
 }
 .home-gtitle {
-  height: 28px;
-  font-size: 19px;
+  height: 34px;
+  font-size: 25px;
+  line-height: 1.2;
   font-weight: 800;
   color: var(--sky);
   margin: 0 0 10px;
@@ -180,38 +181,44 @@ body[data-screen='home'] .app-rail {
   transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
 .home-shelf {
-  --h: clamp(170px, 36vh, 320px);
+  --h: clamp(200px, 39vh, 440px);
   position: relative;
-  height: calc(var(--h) + 56px);
+  height: calc(var(--h) + 36px);
   overflow: hidden;
-  margin: 0 -28px;
-  padding: 0 28px;
+  margin: 0 -32px;
+  padding: 0 32px;
 }
 .home-track {
   position: absolute;
-  left: 28px;
-  bottom: 34px;
+  left: 32px;
+  bottom: 20px;
   display: flex;
-  align-items: flex-end;
-  gap: 22px;
+  gap: 18px;
   transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .home-tile {
   position: relative;
   flex-shrink: 0;
   height: var(--h);
-  width: calc(var(--h) * var(--a, 0.7));
+  width: var(--h);
   border-radius: 8px;
   cursor: pointer;
   outline: none;
-  transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+  transition: box-shadow 0.16s;
+}
+/* Every card keeps its size: the selected one gets a frame, with a gap around the art. */
+.home-tile.sel {
+  box-shadow: 0 0 0 4px var(--bg-floor), 0 0 0 9px var(--home-acc);
+}
+.home-tile:hover:not(.sel) {
+  box-shadow: 0 0 0 4px var(--home-line);
 }
 .home-flat {
   position: absolute;
   inset: 0;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 10px 24px #0005;
+  box-shadow: 0 3px 9px #0004;
 }
 .home-flat .rom-artwork,
 .home-flat .rom-placeholder-art {
@@ -219,34 +226,20 @@ body[data-screen='home'] .app-rail {
   height: 100%;
   object-fit: cover;
 }
-.home-tile.has-case .home-flat {
-  visibility: hidden;
-}
-.home-tile.sel {
-  transform: translateY(-6px) scale(1.06);
-}
 .home-all {
-  flex-shrink: 0;
-  height: calc(var(--h) * 0.74);
-  width: calc(var(--h) * 0.74);
-  border-radius: 16px;
   background: var(--plate-bg);
-  border: 1px solid var(--home-line);
   display: grid;
   place-items: center;
   text-align: center;
-  cursor: pointer;
   color: var(--ink-secondary);
-  outline: none;
-  transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25), box-shadow 0.2s;
+  font-size: 20px;
+  font-weight: 700;
 }
 .home-all .ti {
   display: block;
   margin: 0 auto 6px;
 }
 .home-all.sel {
-  transform: translateY(-6px) scale(1.06);
-  box-shadow: 0 0 0 4px var(--home-acc);
   color: var(--ink-primary);
 }
 .home-empty {
@@ -283,16 +276,16 @@ body[data-screen='home'] .app-rail {
 }
 .home-dock {
   display: flex;
-  gap: 14px;
+  gap: 16px;
   background: var(--plate-bg);
   border: 1px solid var(--home-line);
   border-radius: 999px;
-  padding: 10px 18px;
+  padding: 9px 16px;
   box-shadow: 0 8px 24px #0002;
 }
 .home-db {
-  width: 56px;
-  height: 56px;
+  width: 66px;
+  height: 66px;
   border-radius: 50%;
   border: 0;
   background: var(--plate-bg-low);
@@ -311,8 +304,8 @@ body[data-screen='home'] .app-rail {
   transform: scale(0.94);
 }
 .home-dlabel {
-  height: 20px;
-  font-size: 14px;
+  height: 24px;
+  font-size: 17px;
   color: var(--sky);
   font-weight: 700;
 }
@@ -320,9 +313,9 @@ body[data-screen='home'] .app-rail {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 13px;
+  font-size: 17px;
   color: var(--ink-secondary);
-  margin-top: 8px;
+  margin-top: 4px;
 }
 .home-hints > span {
   display: flex;
@@ -334,7 +327,7 @@ body[data-screen='home'] .app-rail {
 .box-hints kbd,
 .lib-hints kbd,
 .lib-plate kbd {
-  --key: 26px;
+  --key: 30px;
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -501,7 +494,7 @@ body[data-screen='home'] .app-rail {
   display: flex;
   justify-content: space-between;
   color: #cfcfcf;
-  font-size: 13px;
+  font-size: 16px;
   pointer-events: none;
 }
 .box-slab {
@@ -626,7 +619,7 @@ body[data-screen='home'] .app-rail {
 .info-sheet {
   position: fixed;
   z-index: 950;
-  top: 0;
+  top: 36px; /* clear of the window buttons */
   right: 0;
   bottom: 0;
   width: min(400px, 92vw);
@@ -634,7 +627,8 @@ body[data-screen='home'] .app-rail {
   color: var(--ink-primary);
   border-left: 1px solid var(--home-line);
   box-shadow: -20px 0 40px #0004;
-  padding: 26px;
+  padding: 22px 26px 26px;
+  border-top-left-radius: 24px;
   transform: translateX(105%);
   transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
   overflow: auto;
