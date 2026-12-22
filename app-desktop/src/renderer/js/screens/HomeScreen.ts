@@ -132,6 +132,17 @@ export function renderHomeScreen(container: HTMLElement): () => void {
     if (ready) render();
   });
   cleanups.push(() => squad.stop());
+  // A label corrected here or by a friend, or databases that just arrived, show up without leaving the Home.
+  let seenRoms = store.get().roms;
+  cleanups.push(
+    store.subscribe(() => {
+      const roms = store.get().roms;
+      if (roms === seenRoms) return;
+      seenRoms = roms;
+      games.forEach((g, i) => (games[i] = roms.find((r) => r.id === g.id) || g));
+      if (ready) render();
+    })
+  );
 
   let shift = 0;
   /** `byMouse`: the row only slides when the clicked game is cut off, so a second click finds it under the pointer. */

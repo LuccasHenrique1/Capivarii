@@ -210,7 +210,7 @@ button.sq-text {
   grid-template-rows: auto 1fr auto auto auto;
 }
 .home.squad-on .home-shelf {
-  --h: clamp(130px, 23vh, 260px);
+  --h: clamp(80px, min(23vh, 100cqh - 84px), 260px);
 }
 .home.squad-on .home-db {
   width: 54px;
@@ -997,4 +997,47 @@ body[data-screen='friends'] .app-rail {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
+}
+
+/* Small window: the vote and the covers share what is left, so everything around them gets tighter. */
+@media (max-height: 660px), (max-width: 1000px) {
+  .home.squad-on .home-top,
+  .home.squad-on .home-people {
+    flex-wrap: nowrap;
+  }
+  .home.squad-on .home-people .sq-btn {
+    padding-inline: 14px;
+    white-space: nowrap;
+  }
+}
+@media (max-height: 620px) {
+  .home.squad-on .home-db {
+    width: 44px;
+    height: 44px;
+  }
+  .home.squad-on .home-dock {
+    padding: 5px 12px;
+  }
+  .home.squad-on .home-gtitle {
+    margin-bottom: 2px;
+  }
+  .home.squad-on .home-shelf {
+    --h: clamp(80px, min(23vh, 100cqh - 76px), 260px);
+  }
+  .home.squad-on .sq-panel {
+    padding: 10px 16px;
+    gap: 6px;
+  }
+  .home.squad-on .sq-votes {
+    max-height: 66px;
+  }
+  .home.squad-on .home-all,
+  .home.squad-on .home-all * {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .home.squad-on .home-all svg {
+    width: 24px;
+    height: 24px;
+  }
 }

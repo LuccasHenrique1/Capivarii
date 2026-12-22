@@ -24,10 +24,11 @@ export class TestNetCli extends TailscaleCli {
 
   constructor(spec: string) {
     super();
-    // The address comes from the name, not from the position: each app lists itself first.
+    // Everyone gets the same address in every app, though each app lists itself first: by alphabetical order.
+    const names = spec.split(',').map((raw) => raw.replace(/[*+-]/g, '').trim()).sort();
     this.people = spec.split(',').map((raw) => {
       const name = raw.replace(/[*+-]/g, '').trim();
-      const n = [...name].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 199, 7) + 20;
+      const n = names.indexOf(name) + 20;
       return { name, guest: raw.includes('*'), fresh: raw.includes('+'), away: raw.includes('-'), ip: `127.0.47.${n}`, nodeId: `test-${name}` };
     });
     this.me = this.people[0];
