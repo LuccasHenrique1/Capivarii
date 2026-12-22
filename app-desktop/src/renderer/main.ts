@@ -36,7 +36,10 @@ import { renderGameScreen } from './js/screens/GameScreen.js';
 import { renderPanelPage } from './js/screens/PanelPages.js';
 import { openContextMenuAt } from './js/contextMenu.js';
 import { t, tCount, gamesLabel, applyStaticTranslations } from './js/i18n.js';
-import { ONLINE_ENABLED } from '../shared/online.js';
+import { EMUFII_ONLINE_ENABLED } from '../shared/online.js';
+import { initOnline, onOnline, getOnline, connected, capivariiFriendsOnline } from './js/online/onlineStore.js';
+import './js/online/onlineStrings.js';
+import { openSettingsView } from './js/screens/SettingsScreen.js';
 
 const emuApi = (window as any).emufii;
 
@@ -105,7 +108,8 @@ function handleShortcuts(e: KeyboardEvent) {
 
   if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
     e.preventDefault();
-    toggleFloatingPanel('friends');
+    if (EMUFII_ONLINE_ENABLED) toggleFloatingPanel('friends');
+    else store.navigate('friends');
   } else if (mod && e.key.toLowerCase() === 'f') {
     e.preventDefault();
     focusLibrarySearch();
@@ -117,10 +121,12 @@ function handleShortcuts(e: KeyboardEvent) {
     toggleSettings();
   } else if (mod && e.key.toLowerCase() === 'j') {
     e.preventDefault();
-    toggleFloatingPanel('join');
+    if (EMUFII_ONLINE_ENABLED) toggleFloatingPanel('join');
+    else store.navigate('sessions');
   } else if (mod && e.key.toLowerCase() === 'o') {
     e.preventDefault();
-    toggleFloatingPanel('sessions');
+    if (EMUFII_ONLINE_ENABLED) toggleFloatingPanel('sessions');
+    else store.navigate('sessions');
   } else if (mod && ['1', '2', '3'].includes(e.key) && screen === 'library') {
     e.preventDefault();
     setLibraryLayout((['grid', 'carousel', 'list'] as const)[Number(e.key) - 1]);
@@ -301,7 +307,8 @@ async function bootstrap() {
   document.getElementById('btnThemeToggle')?.addEventListener('click', toggleTheme);
   document.getElementById('vpsStatusChip')?.addEventListener('click', () => {
     sfx.play('click');
-    toggleFloatingPanel('server');
+    if (connected(getOnline())) store.navigate('friends');
+    else openSettingsView('online');
   });
   document.getElementById('btnRailAdd')?.addEventListener('click', (e) => {
     sfx.play('click');
@@ -352,12 +359,16 @@ async function bootstrap() {
 
   loadMetadataAndScan();
 
-  // Etapa 1: nothing below talks to the network while ONLINE_ENABLED is false (see src/shared/online.ts).
-  if (ONLINE_ENABLED) {
+  // The Emufii coordinator services stay off for good (src/shared/online.ts). Capivarii online is Tailscale.
+  if (EMUFII_ONLINE_ENABLED) {
     startOnlineServices(config);
   } else {
-    document.getElementById('vpsLamp')?.classList.remove('active');
-    document.getElementById('vpsStatusChip')?.classList.add('online-soon');
+    onOnline(() => {
+      updateOnlinePill();
+      updateRail(store.get());
+    });
+    initOnline();
+    updateOnlinePill();
   }
 
   if (config.settings?.autoDownloadUpdates !== false && emuApi?.updates?.check) {
@@ -379,6 +390,7 @@ async function bootstrap() {
       document.getElementById('railConsoles')?.removeAttribute('data-key');
     }
     updateRail(state);
+    updateOnlinePill();
     updateThemeToggle();
     document.body.classList.toggle('reduce-motion', state.settings.animations === false);
 
@@ -512,13 +524,16 @@ function updateRail(state: AppState) {
     }
   }
 
-  if (dotEl) dotEl.className = `user-status-dot ${ONLINE_ENABLED ? getPresence() : 'idle'}`;
+  const online = getOnline();
+  if (dotEl) dotEl.className = `user-status-dot ${EMUFII_ONLINE_ENABLED ? getPresence() : connected(online) ? 'online' : 'idle'}`;
 
   if (subtitleEl) {
     const friendsList = state.settings.friends || [];
     const onlineCount = friendsList.filter((code) => !!state.friendStatuses?.present?.[code]).length;
-    subtitleEl.textContent = !ONLINE_ENABLED
-      ? t('presence_local')
+    subtitleEl.textContent = !EMUFII_ONLINE_ENABLED
+      ? connected(online)
+        ? t('ol_presence_online')
+        : t('presence_local')
       : getPresence() === 'offline'
       ? t('presence_invisible')
       : friendsList.length === 0
@@ -548,15 +563,22 @@ function updateRail(state: AppState) {
     const friends = state.settings.friends || [];
     const online = friends.filter((code) => !!state.friendStatuses?.present?.[code]).length;
     const pending = (state.settings.pendingFriendRequests || []).length + (state.settings.pendingSessionInvites || []).length;
-    friendsBadge.textContent = !ONLINE_ENABLED ? '' : pending ? String(pending) : online ? `${online} on` : '';
+    const tsFriends = capivariiFriendsOnline(getOnline());
+    friendsBadge.textContent = !EMUFII_ONLINE_ENABLED ? (tsFriends ? String(tsFriends) : '') : pending ? String(pending) : online ? `${online} on` : '';
     friendsBadge.classList.toggle('alert', pending > 0);
   }
 
   const sessionBadge = document.getElementById('railSessionBadge');
   if (sessionBadge) {
     const session = state.activeSession;
-    sessionBadge.hidden = !session;
-    sessionBadge.textContent = session ? (session.code === 'ONLINE' ? 'Live' : session.code) : '';
+    const room = getOnline()?.room;
+    if (!EMUFII_ONLINE_ENABLED) {
+      sessionBadge.hidden = !room;
+      sessionBadge.textContent = room ? String(room.members.length) : '';
+    } else {
+      sessionBadge.hidden = !session;
+      sessionBadge.textContent = session ? (session.code === 'ONLINE' ? 'Live' : session.code) : '';
+    }
   }
 
   const consolesEl = document.getElementById('railConsoles');
@@ -671,11 +693,39 @@ const REGION_NAMES: Record<string, string> = {
   jp: 'Japan (Tokyo)',
 };
 
+/** Rail pill: "Capivarii online · N amigos online" or "Tailscale não conectado". */
+function updateOnlinePill() {
+  if (EMUFII_ONLINE_ENABLED) return;
+  const view = getOnline();
+  const lamp = document.getElementById('vpsLamp');
+  const chip = document.getElementById('vpsStatusChip');
+  const text = document.getElementById('vpsText');
+  const name = chip?.querySelector<HTMLElement>('.server-name');
+  const isOn = connected(view);
+  const stage = view?.tailscale.stage || 'checking';
+  if (lamp) lamp.className = isOn ? 'lamp active' : 'lamp';
+  if (name) name.textContent = isOn ? t('ol_pill_online') : t('ol_settings_nav');
+  if (text) {
+    const count = capivariiFriendsOnline(view);
+    text.textContent = isOn
+      ? count
+        ? tCount('ol_pill_friends', count)
+        : t('ol_pill_no_friends')
+      : stage === 'checking'
+      ? t('ol_pill_checking')
+      : t('ol_pill_offline');
+  }
+  if (chip) {
+    chip.title = isOn ? t('ol_pill_tooltip_on') : t('ol_pill_tooltip_off');
+    chip.classList.toggle('offline', !isOn);
+  }
+}
+
 async function checkCoordinatorStatus() {
   const lamp = document.getElementById('vpsLamp');
   const chip = document.getElementById('vpsStatusChip');
   const text = document.getElementById('vpsText');
-  if (!ONLINE_ENABLED) return;
+  if (!EMUFII_ONLINE_ENABLED) return;
   const region = REGION_NAMES[localStorage.getItem('emufii_server_region') || 'auto'] || REGION_NAMES.auto;
   let online = false;
   let present = 0;

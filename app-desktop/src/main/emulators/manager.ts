@@ -22,8 +22,15 @@ export interface LaunchOptions {
   ps2ElfCrc?: string | null;
   customExecutable?: string | null;
   appResourceDir?: string;
-  /** Plain local play: skip the netplay auto-configuration (ad hoc server, DEV9 link) meant for Emufii sessions. */
+  /** Plain local play: skip the netplay auto-configuration (ad hoc server, DEV9 link). */
   localOnly?: boolean;
+  /**
+   * Capivarii online (Tailscale): the host's Tailscale IP. When set, the netplay auto-configuration points at it
+   * instead of the old Emufii relay address. isHost says whether this PC is that host.
+   */
+  onlineHostIp?: string | null;
+  /** Eden only: join a room on launch through eden-cli ("nick:password@ip:port"), when eden-cli.exe sits next to eden.exe. */
+  edenCliJoin?: string | null;
 }
 
 export class EmulatorManager {
@@ -118,7 +125,7 @@ export class EmulatorManager {
     }
   }
 
-  static async configurePpsspp(discId: string): Promise<string | null> {
+  static async configurePpsspp(discId: string, onlineHostIp?: string | null, isHost = false): Promise<string | null> {
     const memstickDir = this.getPpssppMemstickDir();
     const systemDir = path.join(memstickDir, 'SYSTEM');
     try {
@@ -135,8 +142,9 @@ export class EmulatorManager {
       const networkConfig = [
         '[Network]',
         'EnableWlan = True',
-        'EnableAdhocServer = True',
-        'proAdhocServer = 10.66.1.1',
+        // Over Tailscale the host runs PPSSPP's built-in ad hoc server and everyone points at the host's IP.
+        `EnableAdhocServer = ${onlineHostIp ? (isHost ? 'True' : 'False') : 'True'}`,
+        `proAdhocServer = ${onlineHostIp || '10.66.1.1'}`,
         'AdhocServerRelayMode = 2',
       ].join('\n');
 
@@ -216,7 +224,8 @@ export class EmulatorManager {
     crc: string,
     isHost: boolean,
     code: string,
-    appResourceDir?: string
+    appResourceDir?: string,
+    onlineHostIp?: string | null
   ): Promise<string | null> {
     const configDir = this.getPcsx2ConfigDir();
     const gamesettingsDir = path.join(configDir, 'inis', 'gamesettings');
@@ -248,7 +257,7 @@ export class EmulatorManager {
         'EthEnable = true',
         'EthApi = Local Link',
         `LocalLinkHost = ${isHost ? 'true' : 'false'}`,
-        ...(isHost ? [] : ['LocalLinkAddress = emufii']),
+        ...(isHost ? [] : [`LocalLinkAddress = ${onlineHostIp || 'emufii'}`]),
         'LocalLinkPort = 19072',
         `LocalLinkRoomCode = ${code.toUpperCase()}`,
         '',
@@ -381,6 +390,13 @@ export class EmulatorManager {
       isInstalled: !!found,
       notes: 'Multiplayer room host & client support',
     };
+  }
+
+  /** eden-cli.exe next to eden.exe, if this Eden install ships it. */
+  static findEdenCli(edenExe: string): string | null {
+    if (!/eden(\.exe)?$/i.test(path.basename(edenExe))) return null;
+    const cli = path.join(path.dirname(edenExe), process.platform === 'win32' ? 'eden-cli.exe' : 'eden-cli');
+    return fs.existsSync(cli) ? cli : null;
   }
 
   // --- Eden / Ryujinx / Yuzu ---
@@ -837,7 +853,7 @@ export class EmulatorManager {
       case 'PSP':
         emuInfo = this.detectPpsspp(options.customExecutable || undefined);
         if (options.discId && !options.localOnly) {
-          await this.configurePpsspp(options.discId);
+          await this.configurePpsspp(options.discId, options.onlineHostIp, options.isHost);
         }
         break;
       case 'PS2':
@@ -848,7 +864,8 @@ export class EmulatorManager {
             options.ps2ElfCrc,
             options.isHost,
             options.code,
-            options.appResourceDir
+            options.appResourceDir,
+            options.onlineHostIp
           );
         }
         break;
@@ -891,6 +908,7 @@ export class EmulatorManager {
 
       // Build console-specific arguments including automatic fullscreen
       const args: string[] = [];
+      let exePath: string = emuInfo.executablePath;
 
       switch (consoleType) {
         case 'DS':
@@ -930,7 +948,14 @@ export class EmulatorManager {
           break;
         case 'Switch':
           if (emuInfo.executablePath.toLowerCase().includes('eden') || emuInfo.executablePath.toLowerCase().includes('yuzu')) {
-            args.push('-f', '-g', options.romPath);
+            const cli = options.edenCliJoin ? this.findEdenCli(emuInfo.executablePath) : null;
+            if (cli) {
+              // eden-cli (SDL frontend) is the only Eden build that joins a room from the command line.
+              exePath = cli;
+              args.push('-f', '-m', options.edenCliJoin!, '-g', options.romPath);
+            } else {
+              args.push('-f', '-g', options.romPath);
+            }
           } else {
             args.push('--fullscreen', options.romPath);
           }
@@ -943,11 +968,11 @@ export class EmulatorManager {
       this.killActiveGame();
 
       let child: any;
-      if (emuInfo.executablePath.startsWith('flatpak')) {
-        const flatpakArgs = emuInfo.executablePath.split(' ').slice(1);
+      if (exePath.startsWith('flatpak')) {
+        const flatpakArgs = exePath.split(' ').slice(1);
         child = spawn('flatpak', [...flatpakArgs, ...args], { stdio: 'ignore' });
       } else {
-        child = spawn(emuInfo.executablePath, args, { stdio: 'ignore' });
+        child = spawn(exePath, args, { stdio: 'ignore' });
       }
 
       this.activeChild = child;

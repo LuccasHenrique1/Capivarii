@@ -4,7 +4,7 @@ import { esc } from '../html.js';
 import { resolveTheme } from '../theme.js';
 import { openFactSheet, playLocal } from '../components/FactSheet.js';
 import { t, gamesLabel } from '../i18n.js';
-import { ONLINE_ENABLED } from '../../../shared/online.js';
+import { EMUFII_ONLINE_ENABLED } from '../../../shared/online.js';
 import { openContextMenu, openContextMenuAt, MenuEntry } from '../contextMenu.js';
 import { promptText } from '../dialogs.js';
 import { toast } from '../toast.js';
@@ -169,7 +169,7 @@ export function consoleGroups(state: AppState): ConsoleGroup[] {
 
 function renderCompatBadge(rating?: string | null): string {
   // Online compatibility only means something once online play exists (etapa 2).
-  if (!ONLINE_ENABLED) return '';
+  if (!EMUFII_ONLINE_ENABLED) return '';
   const r = rating || 'perfect';
   const variants: Record<string, { cls: string; title: string; path: string }> = {
     perfect: { cls: 'badge-perfect', title: t('badge_playable'), path: '<polyline points="20 6 9 17 4 12"/>' },
@@ -216,7 +216,7 @@ function renderHero(rom: RomItem | null): string {
       <div class="hero-eyebrow">${esc(getConsoleFriendlyName(consoleOf(rom)))}</div>
       <h2 class="hero-title">${esc(romTitle(rom))}</h2>
       <div class="hero-meta">
-        ${ONLINE_ENABLED ? `<span class="hero-compat ${esc(rating)}">${compat}</span>` : ''}
+        ${EMUFII_ONLINE_ENABLED ? `<span class="hero-compat ${esc(rating)}">${compat}</span>` : ''}
         ${rom.titleId ? `<span>${esc(rom.titleId)}</span>` : ''}
         ${rom.fileSizeBytes ? `<span>${(rom.fileSizeBytes / 1024 / 1024 / 1024).toFixed(rom.fileSizeBytes > 1024 ** 3 ? 1 : 2)} GB</span>` : ''}
       </div>
@@ -672,7 +672,7 @@ export function renderLibraryScreen(container: HTMLElement) {
     if (target.closest('#btnHeroPlay')) {
       // The hero's "Jogar" opens the game right away; the case/cover opens the game page.
       sfx.play('click');
-      if (ONLINE_ENABLED) openFactSheet(rom);
+      if (EMUFII_ONLINE_ENABLED) openFactSheet(rom);
       else playLocal(rom);
     } else if (target.closest('.hero-art')) {
       sfx.play('click');

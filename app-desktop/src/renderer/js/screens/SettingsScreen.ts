@@ -1,3 +1,4 @@
+import { mountOnlineSettings } from '../online/OnlineUi.js';
 import { store } from '../state.js';
 import { sfx } from '../sfx.js';
 import { t, tCount, gamesLabel, LANGUAGES, applyStaticTranslations } from '../i18n.js';
@@ -7,7 +8,7 @@ import { resolveTheme } from '../theme.js';
 import { ensureEmulator } from '../components/EmulatorDownloadModal.js';
 import { openUpdateModal } from '../components/UpdateModal.js';
 import { openModal } from '../dialogs.js';
-import { ONLINE_ENABLED } from '../../../shared/online.js';
+import { EMUFII_ONLINE_ENABLED } from '../../../shared/online.js';
 import pkg from '../../../../package.json' with { type: 'json' };
 
 const APP_VERSION: string = (pkg as any).version || '0.1.0';
@@ -52,7 +53,7 @@ async function showLicenseText(id: string) {
   modal.window.querySelector('[data-action="close"]')?.addEventListener('click', () => modal.close());
 }
 
-export type SettingsView = 'general' | 'library' | 'consoles' | 'emulators' | 'appearance' | 'about' | 'crashlogs';
+export type SettingsView = 'general' | 'online' | 'library' | 'consoles' | 'emulators' | 'appearance' | 'about' | 'crashlogs';
 
 let currentView: SettingsView = 'general';
 let selectedTargetDir: string = '';
@@ -71,8 +72,23 @@ export const CONSOLES_LIST = [
   { id: 'Switch', name: 'Nintendo Switch', short: 'Switch', desc: 'HAC • Eden / Ryujinx (LDN Wireless)' },
 ];
 
+let pendingView: SettingsView | null = null;
+
 export function resetSettingsView() {
-  currentView = 'general';
+  currentView = pendingView || 'general';
+  pendingView = null;
+}
+
+/** Open Settings on a given page (e.g. the rail pill opens Online). */
+export function openSettingsView(view: SettingsView) {
+  currentView = view;
+  if (store.get().currentScreen === 'settings') {
+    const container = document.querySelector<HTMLElement>('.settings-layout')?.parentElement;
+    if (container) renderSettingsScreen(container);
+  } else {
+    pendingView = view;
+    store.navigate('settings');
+  }
 }
 
 export function renderSettingsScreen(container: HTMLElement) {
@@ -164,6 +180,11 @@ const SETTINGS_NAV: { view: SettingsView; label: string; icon: string }[] = [
     view: 'general',
     label: 'general',
     icon: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+  },
+  {
+    view: 'online',
+    label: 'ol_settings_nav',
+    icon: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   },
   {
     view: 'library',
@@ -296,6 +317,8 @@ function renderDetailBody(view: SettingsView, state: any, accents: any[]): strin
   switch (view) {
     case 'general':
       return renderGeneralPage(state);
+    case 'online':
+      return '<div class="ol-settings" id="olSettingsHost"></div>';
     case 'library':
       return renderLibraryPage(state);
     case 'consoles':
@@ -314,20 +337,6 @@ function renderDetailBody(view: SettingsView, state: any, accents: any[]): strin
 }
 
 // 1. General page
-function renderOnlineSoonSection(): string {
-  return `
-    <div class="settings-section-header">${t('online_section')}</div>
-    <div class="settings-clean-group">
-      <div class="settings-clean-row">
-        <div>
-          <div class="settings-label">${t('online_status')}</div>
-          <div class="settings-sublabel">${t('online_status_sub')}</div>
-        </div>
-        <span class="badge online-soon-badge">${t('online_soon_short')}</span>
-      </div>
-    </div>`;
-}
-
 function renderGeneralPage(state: any): string {
   const currentLang = state.settings.language === 'en' ? 'en' : 'pt-BR';
 
@@ -353,11 +362,11 @@ function renderGeneralPage(state: any): string {
         </div>
       </div>
     </div>
-    ${ONLINE_ENABLED ? renderOnlineSettings(state) : renderOnlineSoonSection()}
+    ${EMUFII_ONLINE_ENABLED ? renderOnlineSettings(state) : ''}
   `;
 }
 
-// Emufii coordinator / WireGuard settings. Kept for etapa 2; hidden while ONLINE_ENABLED is false.
+// Emufii coordinator / WireGuard settings. Kept for etapa 2; hidden while EMUFII_ONLINE_ENABLED is false.
 function renderOnlineSettings(state: any): string {
   return `
     <div class="settings-section-header">${t('online_section')}</div>
@@ -836,6 +845,11 @@ function renderCrashLogsPage(): string {
 
 // Detail listeners
 function attachDetailListeners(view: SettingsView, container: HTMLElement, state: any, emuApi: any) {
+  if (view === 'online') {
+    const host = container.querySelector<HTMLElement>('#olSettingsHost');
+    if (host) mountOnlineSettings(host);
+    return;
+  }
   if (view === 'general') {
     // Language
     container.querySelectorAll('[data-lang-val]').forEach((btn) => {
@@ -905,7 +919,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
         badge.style.color = '#ef4444';
       }
     };
-    if (ONLINE_ENABLED) checkHealth();
+    if (EMUFII_ONLINE_ENABLED) checkHealth();
   } else if (view === 'library') {
     // Select Target Directory
     container.querySelectorAll('.btnSelectTargetDir').forEach((el) => {

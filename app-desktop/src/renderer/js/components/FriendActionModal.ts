@@ -1,4 +1,4 @@
-import { ONLINE_ENABLED } from '../../../shared/online.js';
+import { EMUFII_ONLINE_ENABLED } from '../../../shared/online.js';
 import { store } from '../state.js';
 import { sfx } from '../sfx.js';
 import {
@@ -552,7 +552,7 @@ const notifiedInviteKeys = new Set<string>();
 let pollInFlight = false;
 
 export async function syncFriendsRealtime(onUpdated?: () => void): Promise<void> {
-  if (!ONLINE_ENABLED || pollInFlight) return;
+  if (!EMUFII_ONLINE_ENABLED || pollInFlight) return;
   const emuApi = (window as any).emufii;
   if (!emuApi?.coordinator?.friendStatuses) return;
 

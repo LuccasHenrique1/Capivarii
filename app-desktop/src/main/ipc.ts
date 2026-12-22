@@ -8,8 +8,12 @@ import { CoordinatorClient } from './network/coordinator.js';
 import { WireGuardManager } from './network/wireguard.js';
 import { EmulatorManager } from './emulators/manager.js';
 import { EmulatorDownloader } from './emulators/downloader.js';
-import { ONLINE_ENABLED, OnlineDisabledError } from '../shared/online.js';
+import { EMUFII_ONLINE_ENABLED, OnlineDisabledError } from '../shared/online.js';
 import { mainText } from './i18n.js';
+import { OnlineService } from './online/service.js';
+import type { HostRequest, JoinRequest, OnlineMode } from '../shared/onlineTypes.js';
+
+let onlineService: OnlineService | null = null;
 
 function parseSemver(v: string): number[] {
   const clean = (v || '').replace(/^v/i, '').split('-')[0];
@@ -35,8 +39,10 @@ const UPDATE_EXTENSIONS = ['.exe', '.appimage', '.deb', '.dmg'];
 const wireguard = new WireGuardManager();
 
 export function teardownTunnel(): Promise<void> {
-  // Etapa 1: the Emufii WireGuard tunnel is never brought up, so there is nothing to tear down.
-  if (!ONLINE_ENABLED) return Promise.resolve();
+  // Capivarii online: close the presence server and any Eden room this app started.
+  onlineService?.stop();
+  // The Emufii WireGuard tunnel is never brought up, so there is nothing else to tear down.
+  if (!EMUFII_ONLINE_ENABLED) return Promise.resolve();
   return wireguard.down();
 }
 
@@ -53,10 +59,10 @@ export function setupIpc(
     ipcMain.handle(channel, handler);
   }
 
-  // Online handlers (Emufii coordinator + WireGuard). With ONLINE_ENABLED = false they are still registered,
+  // Online handlers (Emufii coordinator + WireGuard). With EMUFII_ONLINE_ENABLED = false they are still registered,
   // so the renderer gets a clear OnlineDisabledError instead of "no handler", but they never touch the network.
   function onlineHandle(channel: string, handler: (event: any, ...args: any[]) => any) {
-    safeHandle(channel, ONLINE_ENABLED ? handler : () => Promise.reject(new OnlineDisabledError()));
+    safeHandle(channel, EMUFII_ONLINE_ENABLED ? handler : () => Promise.reject(new OnlineDisabledError()));
   }
   const lang = () => storage.getConfig().settings.language;
 
@@ -402,7 +408,7 @@ export function setupIpc(
 
   // Compatibility and metadata lists came from the Emufii coordinator: off in etapa 1.
   safeHandle('library:fetchCompat', async () => {
-    if (!ONLINE_ENABLED) return null;
+    if (!EMUFII_ONLINE_ENABLED) return null;
     try {
       const url = `${coordinator.getBaseUrl()}/compat`;
       const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
@@ -416,7 +422,7 @@ export function setupIpc(
   });
 
   safeHandle('library:fetchMeta', async () => {
-    if (!ONLINE_ENABLED) return null;
+    if (!EMUFII_ONLINE_ENABLED) return null;
     try {
       const url = `${coordinator.getBaseUrl()}/meta`;
       const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
@@ -565,9 +571,72 @@ export function setupIpc(
   onlineHandle('wireguard:down', () => wireguard.down());
   onlineHandle('wireguard:status', () => wireguard.getStatus());
 
+  // --- Capivarii online (Tailscale) ---
+  // One service for the main window only (the installer window reuses this IPC setup and needs none of it).
+  if (!onLaunchInstalledApp && !onlineService) {
+    onlineService = new OnlineService(storage, (channel, payload) => send(channel, payload));
+    void onlineService.start();
+  }
+  const online = () => {
+    if (!onlineService) throw new Error('Online is not available in this window');
+    return onlineService;
+  };
+  const isMode = (m: unknown): m is OnlineMode => m === 'rede' || m === 'sala';
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const strOrNull = (v: unknown, max: number) => (typeof v === 'string' && v ? v.slice(0, max) : null);
+  safeHandle('online:getState', () => online().view());
+  safeHandle('online:refresh', () => online().refreshStatus());
+  safeHandle('online:installTailscale', () => online().install());
+  safeHandle('online:login', () => online().login());
+  safeHandle('online:openLoginAgain', () => online().openLoginAgain());
+  safeHandle('online:openTailscaleApp', () => online().openTailscaleApp());
+  safeHandle('online:dismissFirewallNotice', () => online().dismissFirewallNotice());
+  safeHandle('online:host', (_, req: any) => {
+    if (!req || !isMode(req.mode)) return { ok: false, code: 'bad-request' };
+    const clean: HostRequest = {
+      romPath: str(req.romPath, 1024),
+      console: str(req.console, 16),
+      title: str(req.title, 120),
+      titleId: strOrNull(req.titleId, 32),
+      discId: strOrNull(req.discId, 32),
+      ps2ElfCrc: strOrNull(req.ps2ElfCrc, 16),
+      mode: req.mode,
+    };
+    return online().host(clean);
+  });
+  safeHandle('online:join', (_, req: any) => {
+    if (!req) return { ok: false, code: 'bad-request' };
+    const clean: JoinRequest = {
+      friendId: str(req.friendId, 128),
+      romPath: str(req.romPath, 1024),
+      console: str(req.console, 16),
+      title: str(req.title, 120),
+      titleId: strOrNull(req.titleId, 32),
+      discId: strOrNull(req.discId, 32),
+      ps2ElfCrc: strOrNull(req.ps2ElfCrc, 16),
+    };
+    return online().join(clean);
+  });
+  safeHandle('online:leave', () => online().leave());
+  safeHandle('online:testRoom', () => online().testRoom());
+  safeHandle('online:saveCredential', (_, raw: unknown) => online().saveCredential(str(raw, 300)));
+  safeHandle('online:clearCredential', () => online().clearCredential());
+  safeHandle('online:invite', (_, kind: unknown) => (isMode(kind) ? online().invite(kind) : { ok: false, code: 'bad-request' }));
+  safeHandle('online:openAdmin', (_, page: unknown) => {
+    const pages: Record<string, string> = {
+      users: 'https://login.tailscale.com/admin/users',
+      machines: 'https://login.tailscale.com/admin/machines',
+      keys: 'https://login.tailscale.com/admin/settings/keys',
+      download: 'https://tailscale.com/download/windows',
+    };
+    const url = pages[String(page)];
+    if (url) void shell.openExternal(url);
+  });
+
   // --- Emulators ---
   EmulatorManager.setOnGameExit(() => {
     send('emulators:game-closed');
+    onlineService?.onGameExit();
   });
 
   safeHandle('emulators:killActiveGame', () => {
@@ -590,14 +659,14 @@ export function setupIpc(
   safeHandle('emulators:isDownloaded', (_, consoleType: string) => {
     return EmulatorDownloader.isDownloaded(consoleType);
   });
-  safeHandle('emulators:launchGame', (_, consoleType, options) => {
+  safeHandle('emulators:launchGame', async (_, consoleType, options) => {
     const cfg = storage.getConfig();
     const custom = cfg.settings.customEmulatorPaths[consoleType];
     const appRes = app.isPackaged
       ? path.join(process.resourcesPath)
       : path.join(__dirname, '..', '..', 'src', 'renderer', 'assets');
 
-    if (ONLINE_ENABLED && cfg.settings.shareLastGame !== false && cfg.profile?.id && options?.romPath) {
+    if (EMUFII_ONLINE_ENABLED && cfg.settings.shareLastGame !== false && cfg.profile?.id && options?.romPath) {
       const fallbackName = path.basename(options.romPath, path.extname(options.romPath));
       const gameTitle = options.romTitle || options.displayName || fallbackName;
       if (gameTitle) {
@@ -607,11 +676,20 @@ export function setupIpc(
       }
     }
 
-    return EmulatorManager.launchGame(consoleType, {
+    const result = await EmulatorManager.launchGame(consoleType, {
       ...options,
       customExecutable: custom,
       appResourceDir: appRes,
     });
+    if (result.success) {
+      const fallbackTitle = options?.romPath ? path.basename(String(options.romPath), path.extname(String(options.romPath))) : '';
+      onlineService?.setActivity('playing', {
+        title: String(options?.romTitle || fallbackTitle).slice(0, 120),
+        console: String(consoleType).slice(0, 16),
+        titleId: typeof options?.titleId === 'string' ? options.titleId.slice(0, 32) : null,
+      });
+    }
+    return result;
   });
 
   // --- Application Updates ---

@@ -57,6 +57,10 @@ export interface AppConfig {
     notifyFriends: boolean;
     shareLastGame: boolean;
     autoDownloadUpdates: boolean;
+    /** Capivarii online: the Windows Firewall explanation was read. */
+    onlineFirewallNoticeSeen?: boolean;
+    /** Capivarii online: join Eden rooms through eden-cli (experimental; separate controller config). */
+    edenCliJoin?: boolean;
   };
 }
 
