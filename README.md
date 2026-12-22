@@ -72,6 +72,9 @@ Veja quem está online, o que está jogando e chame com um clique. A conexão us
 
 O limite real é o do jogo. A etiqueta de cada um mostra o número.
 
+> [!NOTE]
+> O squad é novidade da 0.4.0. Ele foi testado com várias cópias do app num PC só, e o teste entre dois PCs ainda está começando. Se algo falhar, [conte o que aconteceu](https://github.com/LuccasHenrique1/Capivarii/issues).
+
 <details>
 <summary><strong>Bom saber antes de marcar com a turma</strong></summary>
 

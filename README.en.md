@@ -53,6 +53,9 @@ Before the countdown, it checks that everyone has the same version of the game a
 
 The real limit is the game's own, and each game's label shows it.
 
+> [!NOTE]
+> The squad is new in 0.4.0. It has been tested with several copies of the app on one PC, and testing between two PCs is only starting. If something fails, [tell us what happened](https://github.com/LuccasHenrique1/Capivarii/issues).
+
 - **Everyone needs their own copy of the game**, in the same version.
 - **One click is still needed** inside Eden, Dolphin, Azahar and melonDS to connect. Home shows where, with the fields already filled in.
 - **Eden has no save states**, and PPSSPP refuses them while connected. Capivarii reminds you to save in the game.
