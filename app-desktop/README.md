@@ -1,6 +1,6 @@
 # Capivarii (desktop)
 
-Capivarii é um front-end de emuladores para Windows (e Linux/macOS), com biblioteca em estante 3D, em português do Brasil.
+Capivarii é um front-end de emuladores para Windows (e Linux/macOS), com o squad para jogar com os amigos. Em português do Brasil e inglês.
 
 **Capivarii é baseado no [Emufii](https://github.com/jojodogm-ctrl/emufii), de jojodogm-ctrl e colaboradores, e na versão desktop de [Noobiez16](https://github.com/Noobiez16).**
 
@@ -10,14 +10,32 @@ Capivarii é um front-end de emuladores para Windows (e Linux/macOS), com biblio
 
 O Capivarii não inclui jogos, BIOS, chaves nem capas. Use apenas cópias que você tem o direito de usar.
 
-## Estado da etapa 1
+Para saber o que o app faz, com imagens, veja o [README principal](../README.md).
 
-- Biblioteca com a estante 3D da versão 3.0 do Emufii, capas reais e navegação por setas, roda do mouse e arrastar; Enter abre o jogo.
-- Jogar localmente: o botão **Jogar** abre o jogo no emulador (Eden, Ryujinx, Dolphin, melonDS, Azahar, PPSSPP, PCSX2).
-- O online do Emufii está desligado: o app não fala com `emufii.xyz` nem `emufii.eu`. A tela mostra "Online chega em breve". O código online fica atrás de `ONLINE_ENABLED` em [`src/shared/online.ts`](src/shared/online.ts), para a etapa 2 trocar o backend.
-- Tema escuro por padrão, com botão de claro/escuro na barra de título.
-- Interface em português do Brasil, com inglês em Configurações › Geral.
-- Dados em `%APPDATA%\Capivarii`, emuladores baixados em `%LOCALAPPDATA%\Capivarii\emulators`; não se mistura com uma instalação do Emufii.
+## Onde fica cada coisa
+
+| Pasta | O que tem |
+| --- | --- |
+| `src/main` | Processo principal: biblioteca, emuladores, rede e squad |
+| `src/renderer` | As telas |
+| `src/shared` | Regras usadas nos dois lados, como o estado do squad, os convites e as etiquetas |
+| `scripts` | Build, testes e o modo de teste com várias cópias |
+| `docs` | [Protocolo do squad](docs/protocolo-squad.md), [teste do online](docs/teste-online.md) e [o que foi confirmado na documentação](docs/etapa-5-confirmado.md) |
+
+Os dados do usuário ficam em `%APPDATA%\Capivarii` e os emuladores baixados em `%LOCALAPPDATA%\Capivarii\emulators`. O app não fala com os servidores do Emufii: o online é direto entre os PCs, pelo Tailscale.
+
+## Testes
+
+```powershell
+npm run test:squad
+npm run test:online
+npm run test:network
+npm run test:library
+npm run test:players
+npm run test:invites
+```
+
+Para abrir várias cópias num PC só, com rede e jogos simulados, siga [docs/teste-online.md](docs/teste-online.md).
 
 ## Build
 
@@ -37,10 +55,9 @@ npm run dist:win      # instalador NSIS e .exe portátil em release/
 | --- | --- |
 | Buscar na biblioteca | `Ctrl+F` ou `/` |
 | Configurações | `Ctrl+,` |
-| Grade / estante 3D / lista | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` |
 | Reescanear pastas | `F5` |
 | Voltar / fechar | `Esc`, `Alt+←` ou o botão voltar do mouse |
-| Navegar entre jogos | Setas, roda do mouse, arrastar |
+| Navegar entre jogos | Setas |
 | Abrir o jogo em foco | `Enter` |
 | Renomear / ocultar | `F2` / `Del` |
 | Menu do jogo | Clique direito, `Shift+F10` ou a tecla de menu |
