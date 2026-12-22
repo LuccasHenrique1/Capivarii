@@ -54,7 +54,91 @@ function iso(system, serial) {
   return b;
 }
 
+const metaXml = (code, titleId, title) => `<?xml version="1.0" encoding="utf-8"?>
+<menu type="complex" access="777">
+  <product_code type="string" length="32">WUP-P-${code.slice(0, 4)}</product_code>
+  <company_code type="string" length="8">00${code.slice(4)}</company_code>
+  <title_id type="hexBinary" length="8">${titleId}</title_id>
+  <longname_en type="string" length="512">${title}</longname_en>
+</menu>`;
+
+/** A .wua (ZArchive) with each title's meta.xml, in blocks stored without compression. titles: [folder name, xml]. */
+export function wua(titles) {
+  const BLOCK = 0x10000;
+  const names = [];
+  let nameAt = 0;
+  const name = (s) => {
+    const at = nameAt;
+    names.push(Buffer.from([s.length]), Buffer.from(s, 'latin1'));
+    nameAt += s.length + 1;
+    return at;
+  };
+  // Root, then the titles, then one "meta" per title, then one meta.xml per title.
+  const n = titles.length;
+  const tree = Buffer.alloc((1 + 3 * n) * 16);
+  const entry = (i, tag, a, b) => {
+    tree.writeUInt32BE(tag >>> 0, i * 16);
+    tree.writeUInt32BE(a, i * 16 + 4);
+    tree.writeUInt32BE(b, i * 16 + 8);
+  };
+  entry(0, 0x7fffffff, 1, n);
+  let data = Buffer.alloc(0);
+  titles.forEach(([folder, xml], i) => {
+    entry(1 + i, name(folder), 1 + n + i, 1);
+    entry(1 + n + i, name('meta'), 1 + 2 * n + i, 1);
+    entry(1 + 2 * n + i, 0x80000000 + name('meta.xml'), data.length, Buffer.byteLength(xml));
+    data = Buffer.concat([data, Buffer.from(xml)]);
+  });
+  const blocks = Math.max(1, Math.ceil(data.length / BLOCK));
+  data = Buffer.concat([data, Buffer.alloc(blocks * BLOCK - data.length)]);
+  const records = Buffer.alloc(Math.ceil(blocks / 16) * 40, 0xff);
+  for (let r = 0; r < records.length / 40; r++) records.writeBigUInt64BE(BigInt(r * 16 * BLOCK), r * 40);
+  const parts = [data, records, Buffer.concat(names), tree];
+  const foot = Buffer.alloc(144);
+  let at = 0;
+  parts.forEach((p, i) => {
+    foot.writeBigUInt64BE(BigInt(at), i * 16);
+    foot.writeBigUInt64BE(BigInt(p.length), i * 16 + 8);
+    at += p.length;
+  });
+  foot.writeBigUInt64BE(BigInt(at + 144), 128);
+  foot.writeUInt32BE(0x61bf3a01, 136);
+  foot.writeUInt32BE(0x169f52d6, 140);
+  return Buffer.concat([...parts, foot]);
+}
+
+/** The readable start of a disc image. */
+export function wud(code) {
+  const b = Buffer.alloc(0x8000);
+  b.write(`WUP-P-${code}-00`, 0, 'latin1');
+  return b;
+}
+
+/** The same, as .wux: a table saying where each sector is, then the sectors. */
+export function wux(code) {
+  const sector = 0x8000;
+  const head = Buffer.alloc(sector);
+  head.write('WUX0', 0, 'latin1');
+  head.writeUInt32LE(0x1099d02e, 4);
+  head.writeUInt32LE(sector, 8);
+  head.writeBigUInt64LE(BigInt(sector * 2), 16);
+  head.writeUInt32LE(1, 32); // the first sector is stored second
+  return Buffer.concat([head, Buffer.alloc(sector), wud(code)]);
+}
+
+/** A game kept as a folder. */
+export function wiiUFolder(dir, code, titleId, title, program = 'Turbo.rpx') {
+  for (const d of ['code', 'content', 'meta']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'code', program), Buffer.alloc(64));
+  fs.writeFileSync(path.join(dir, 'code', 'cos.xml'), `<app><argstr type="string" length="4096">${program}</argstr></app>`);
+  fs.writeFileSync(path.join(dir, 'content', 'data.bin'), Buffer.alloc(1000));
+  fs.writeFileSync(path.join(dir, 'meta', 'meta.xml'), metaXml(code, titleId, title));
+}
+export { metaXml };
+
 const GAMES = {
+  mk8u: ['Wii U/Mario Kart 8 (USA).wua', () => wua([['000500001010ec00_v0', metaXml('AMKE01', '000500001010EC00', 'MARIO KART 8')]])],
+  sm3dw: ['Wii U/Super Mario 3D World (USA).wux', () => wux('ARDE')],
   mk8: ['Mario Kart 8 Deluxe [0100152000022000][v0].nsp', () => Buffer.alloc(4096)],
   smash: ['Super Smash Bros. Ultimate [01006A800016E000][v0].nsp', () => Buffer.alloc(4096)],
   hollow: ['Hollow Knight [0100633007D48000][v0].nsp', () => Buffer.alloc(4096)],
@@ -69,7 +153,7 @@ const GAMES = {
 
 const SETS = {
   all: Object.keys(GAMES).filter((k) => k !== 'mkwEU'),
-  lucas: ['mk8', 'smash', 'mkwUS', 'melee', 'mhfu', 'sly', 'burnout', 'mkds', 'hollow'],
+  lucas: ['mk8u', 'sm3dw', 'mk8', 'smash', 'mkwUS', 'melee', 'mhfu', 'sly', 'burnout', 'mkds', 'hollow'],
   // Carol has no Mario Kart 8 and has another region of Mario Kart Wii.
   carol: ['smash', 'mkwEU', 'melee', 'mkds', 'sly'],
 };

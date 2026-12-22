@@ -6,7 +6,7 @@ import type { Storage } from '../library/storage.js';
 import type { OnlineService } from '../online/service.js';
 import { EmulatorManager } from '../emulators/manager.js';
 import { EmulatorDownloader } from '../emulators/downloader.js';
-import { capabilityOf, gameKey, type PlayerCorrection } from '../../shared/players.js';
+import { capabilityOf, codeOf, gameKey, type PlayerCorrection } from '../../shared/players.js';
 import { checkGame, memberOf, sameGame, type CopyReport, type EmulatorState, type Round, type SquadGame } from '../../shared/squad.js';
 import type { ExitAsk, RoundScreen, SquadView } from '../../shared/squadView.js';
 import { cleanAvatar } from '../online/guard.js';
@@ -23,7 +23,6 @@ export interface SquadServiceDeps {
   notify: (leader: string) => void;
 }
 
-const codeOf = (rom: RomItem) => rom.titleId || rom.productCode || rom.discId || null;
 
 export class SquadService {
   readonly engine: SquadEngine;

@@ -386,6 +386,7 @@ export function getLibretroThumbnailsRepo(consoleType: ConsoleType): string | nu
     PS2: 'Sony_-_PlayStation_2',
     GameCube: 'Nintendo_-_GameCube',
     Wii: 'Nintendo_-_Wii',
+    WiiU: 'Nintendo_-_Wii_U',
     Switch: 'Nintendo_-_Nintendo_Switch',
   };
   return map[consoleType] || null;
@@ -446,7 +447,7 @@ function gameTdbCode(consoleType: ConsoleType, id?: string | null): string | nul
     const m = clean.match(/^(?:NTR|NDS|TWL|CTR|KTR)-(?:[A-Z]-)?([A-Z0-9]{4})/);
     return m ? m[1] : null;
   }
-  if (consoleType === 'Wii' || consoleType === 'GameCube') return /^[A-Z0-9]{6}$/.test(clean) ? clean : null;
+  if (consoleType === 'Wii' || consoleType === 'GameCube' || consoleType === 'WiiU') return /^[A-Z0-9]{6}$/.test(clean) ? clean : null;
   return null;
 }
 
@@ -455,6 +456,8 @@ function gameTdbCover(consoleType: ConsoleType, id: string | null | undefined, f
   if (!code) return null;
   let region = GAMETDB_COUNTRIES[code[3]] || 'US';
   if (swapRegion) region = region === 'EN' ? 'US' : 'EN';
+  // Every Wii U cover is a JPEG, under the region of its own code only.
+  if (consoleType === 'WiiU') return swapRegion ? null : `https://art.gametdb.com/wiiu/coverHQ/${region}/${code}.jpg`;
   const handheld = consoleType === 'DS' || consoleType === '3DS';
   const platform = handheld ? (consoleType === 'DS' ? 'ds' : '3ds') : 'wii';
   const ext = handheld ? 'jpg' : 'png';
@@ -468,5 +471,5 @@ export function getGameTdbUrl(consoleType: ConsoleType, id?: string | null): str
 
 /** Second try: the smaller handheld scan, or the other English-language region for discs. */
 export function getGameTdbFallbackUrl(consoleType: ConsoleType, id?: string | null): string | null {
-  return gameTdbCover(consoleType, id, () => 'cover', consoleType === 'Wii' || consoleType === 'GameCube');
+  return gameTdbCover(consoleType, id, () => 'cover', consoleType === 'Wii' || consoleType === 'GameCube' || consoleType === 'WiiU');
 }

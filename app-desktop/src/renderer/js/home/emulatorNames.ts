@@ -8,4 +8,5 @@ export const EMULATOR: Record<string, string> = {
   PS2: 'PCSX2',
   Wii: 'Dolphin',
   GameCube: 'Dolphin',
+  WiiU: 'Cemu',
 };

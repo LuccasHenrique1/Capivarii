@@ -39,6 +39,7 @@
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
     "esbuild": "^0.24.0",
+    "fzstd": "^0.1.1",
     "typescript": "^5.7.2"
   },
   "productName": "Capivarii",

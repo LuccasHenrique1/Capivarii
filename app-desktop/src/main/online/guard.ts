@@ -86,7 +86,7 @@ function cleanTitleId(v: unknown): string | null {
   return typeof v === 'string' && /^[0-9A-Za-z\-_.]{1,20}$/.test(v) ? v.toUpperCase() : null;
 }
 
-const CONSOLES = new Set(['Switch', '3DS', 'GameCube', 'Wii', 'PSP', 'PS2', 'DS', 'GBA']);
+const CONSOLES = new Set(['Switch', '3DS', 'GameCube', 'Wii', 'PSP', 'PS2', 'DS', 'GBA', 'WiiU']);
 
 function cleanGame(v: any): GameRef | null {
   if (!v || typeof v !== 'object') return null;

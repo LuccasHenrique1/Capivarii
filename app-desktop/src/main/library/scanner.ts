@@ -5,9 +5,10 @@ import { pathToFileURL } from 'node:url';
 import { identifyRom, RomIdentity } from './discIdentity.js';
 import { extractEmbeddedRomIcon, getLibretroBoxartUrl, getLibretroFallbackUrl, getGameTdbUrl, getGameTdbFallbackUrl, getSwitchCoverUrl } from './embeddedIcons.js';
 
+import { isExtraTitle, wiiUFolderFile, wiiUFolderGame, wiiUFolderOf } from './wiiu.js';
 import type { PlayersInfo } from '../../shared/players.js';
 
-export type ConsoleType = '3DS' | 'PSP' | 'DS' | 'Switch' | 'GameCube' | 'Wii' | 'PS2' | 'GBA';
+export type ConsoleType = '3DS' | 'PSP' | 'DS' | 'Switch' | 'GameCube' | 'Wii' | 'PS2' | 'GBA' | 'WiiU';
 
 export interface RomItem {
   id: string;
@@ -56,6 +57,10 @@ const CONSOLE_EXTENSIONS: Record<string, ConsoleType> = {
   'rvz': 'Wii',
   'wia': 'Wii',
   'wbfs': 'Wii',
+  // Wii U (a folder game is found by its code/*.rpx)
+  'wua': 'WiiU',
+  'wux': 'WiiU',
+  'wud': 'WiiU',
   // PSP
   'cso': 'PSP',
   'pbp': 'PSP',
@@ -82,6 +87,8 @@ const FOLDER_CONSOLES: Record<string, ConsoleType> = {
   'nintendoswitch': 'Switch',
   'wii': 'Wii',
   'nintendowii': 'Wii',
+  'wiiu': 'WiiU',
+  'nintendowiiu': 'WiiU',
   'gc': 'GameCube',
   'ngc': 'GameCube',
   'gamecube': 'GameCube',
@@ -118,6 +125,9 @@ export function detectConsole(filePath: string): ConsoleType | null {
   if (fileName.includes('.nkit.')) {
     return 'Wii';
   }
+
+  // A program of a Wii U game folder. Homebrew .rpx files lie around loose: those are not games.
+  if (ext === 'rpx') return path.basename(path.dirname(filePath)).toLowerCase() === 'code' ? 'WiiU' : null;
 
   // 1. Explicit single-console extensions
   if (CONSOLE_EXTENSIONS[ext]) {
@@ -198,29 +208,51 @@ export function cleanDisplayName(filename: string): string {
   return withoutSceneNumber || noExt;
 }
 
+const folderSizes = new Map<string, number>();
+/** What a folder game takes on disk. Thousands of files: added up once. */
+function folderSize(dir: string): number {
+  const known = folderSizes.get(dir);
+  if (known !== undefined) return known;
+  let total = 0;
+  try {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true, recursive: true })) {
+      if (e.isFile()) total += fs.statSync(path.join(e.parentPath, e.name)).size;
+    }
+  } catch {
+    // part of it is unreadable: show what was counted
+  }
+  folderSizes.set(dir, total);
+  return total;
+}
+
 export async function scanFile(filePath: string): Promise<RomItem | null> {
   if (!fs.existsSync(filePath)) return null;
   const fallbackConsole = detectConsole(filePath);
   if (!fallbackConsole) return null;
 
   const ext = path.extname(filePath);
-  const fileName = path.basename(filePath);
+  // A folder game goes by the folder's name, everywhere a file's name would be used.
+  const inFolder = ext.toLowerCase() === '.rpx';
+  const namedPath = inFolder ? wiiUFolderFile(filePath) : filePath;
+  const fileName = inFolder ? path.basename(wiiUFolderOf(filePath)) : path.basename(filePath);
   try {
     const stats = fs.statSync(filePath);
     if (!stats.isFile()) return null;
     const identity = await identifyRom(filePath, ext);
     const consoleType = identity.detectedConsole || fallbackConsole;
+    if (consoleType === 'WiiU' && isExtraTitle(identity.titleId)) return null;
 
-    const cleanTitle = cleanDisplayName(fileName);
+    const cleanTitle = cleanDisplayName(path.basename(namedPath));
     // Prefer clean Title Case from filename over ALL CAPS internal disc title (e.g. RHYTHM HEAVEN FEVER)
     const isInternalAllUpper = identity.title && identity.title === identity.title.toUpperCase() && identity.title.length > 5;
-    const displayName = isInternalAllUpper ? cleanTitle : (identity.title && identity.title.length > 12 ? identity.title : cleanTitle);
+    const properTitle = inFolder && identity.title && !isInternalAllUpper;
+    const displayName = properTitle ? identity.title! : isInternalAllUpper ? cleanTitle : (identity.title && identity.title.length > 12 ? identity.title : cleanTitle);
 
     // 1. Check local artwork
-    let artworkUrl = findLocalArtwork(filePath);
+    let artworkUrl = findLocalArtwork(namedPath);
     let fallbackArtworkUrl: string | null = null;
 
-    // 2. Official box art from GameTDB (DS, 3DS, GameCube, Wii). The 3D shelf needs a real
+    // 2. Official box art from GameTDB (DS, 3DS, GameCube, Wii, Wii U). The 3D shelf needs a real
     //    front cover; the tiny embedded icon only stands in when GameTDB has nothing or we're offline.
     const tdbId = identity.productCode || identity.titleId;
     const tdbUrl = !artworkUrl ? getGameTdbUrl(consoleType, tdbId) : null;
@@ -239,7 +271,7 @@ export async function scanFile(filePath: string): Promise<RomItem | null> {
     }
 
     if (tdbUrl) {
-      fallbackArtworkUrl = artworkUrl || getGameTdbFallbackUrl(consoleType, tdbId);
+      fallbackArtworkUrl = artworkUrl || getGameTdbFallbackUrl(consoleType, tdbId) || getLibretroFallbackUrl(consoleType, fileName, cleanTitle);
       artworkUrl = tdbUrl;
     }
 
@@ -251,7 +283,7 @@ export async function scanFile(filePath: string): Promise<RomItem | null> {
 
     // 5. Libretro Thumbnails URL (for GBA, PSP, PS2, or if GameTDB is unlisted)
     if (!artworkUrl) {
-      artworkUrl = getLibretroBoxartUrl(consoleType, fileName);
+      artworkUrl = getLibretroBoxartUrl(consoleType, path.basename(namedPath));
       fallbackArtworkUrl = getLibretroFallbackUrl(consoleType, fileName, cleanTitle);
     }
 
@@ -266,7 +298,7 @@ export async function scanFile(filePath: string): Promise<RomItem | null> {
       ps2ElfCrc: identity.ps2ElfCrc,
       discId: identity.discId,
       revision: identity.revision ?? null,
-      fileSizeBytes: stats.size,
+      fileSizeBytes: inFolder ? folderSize(wiiUFolderOf(filePath)) : stats.size,
       // A downloaded or unpacked game keeps an old modified date but gets a fresh creation date.
       addedAt: Math.max(stats.mtimeMs, stats.birthtimeMs || 0),
       artworkUrl: artworkUrl,
@@ -284,6 +316,13 @@ export async function scanDirectory(
 ): Promise<RomItem[]> {
   const results: RomItem[] = [];
   if (!fs.existsSync(rootDir) || currentDepth > maxDepth) return results;
+
+  // A Wii U game kept as a folder is one game; there is nothing else to find inside it.
+  const folderGame = wiiUFolderGame(rootDir);
+  if (folderGame) {
+    const item = await scanFile(folderGame);
+    return item ? [item] : results;
+  }
 
   let entries: fs.Dirent[];
   try {

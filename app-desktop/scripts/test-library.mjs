@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { metaXml, wiiUFolder, wua, wud, wux } from './fake-games.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capivarii-lib-'));
@@ -17,6 +18,9 @@ fs.writeFileSync(
     `export { switchBaseTitleId, getSwitchCoverUrl } from ${src('embeddedIcons.ts')};`,
     `export { LibraryIndex } from ${src('libraryIndex.ts')};`,
     `export { Storage } from ${src('storage.ts')};`,
+    `export { cemuController, configureCemu, cemuDataDir, cemuArgs } from ${src('../emulators/cemuConfig.ts')};`,
+    `export { wiiUCode } from ${src('wiiu.ts')};`,
+    `export { scanDirectory } from ${src('scanner.ts')};`,
     `export { addPcsx2Gamepad, pcsx2WindowsDataDir } from ${src('../emulators/pcsx2Config.ts')};`,
   ].join('\n')
 );
@@ -69,6 +73,52 @@ const put = (name, data) => {
 };
 const ticket = (id) => `${id}${'0'.repeat(14)}05.tik`;
 const body = Buffer.from('x');
+
+// --- Wii U ---
+{
+  const pick = (r) => r && [r.console, r.displayName, r.titleId ?? null, r.productCode ?? null];
+  const mk8 = metaXml('AMKE01', '000500001010EC00', 'MARIO KART 8');
+  const one = await m.scanFile(put('Mario Kart 8 (USA).wua', wua([['0005000e1010ec00_v64', metaXml('AMKE01', '0005000E1010EC00', 'UPDATE')], ['000500001010ec00_v0', mk8]])));
+  check('.wua: the game, not its update', pick(one), ['WiiU', 'Mario Kart 8', '000500001010EC00', 'AMKE01']);
+  check('its cover comes from GameTDB', one.artworkUrl, 'https://art.gametdb.com/wiiu/coverHQ/US/AMKE01.jpg');
+  check('.wua with a zeroed folder name', pick(await m.scanFile(put('Zero.wua', wua([['0000000000000000_v0', mk8]])))), ['WiiU', 'Zero', '000500001010EC00', 'AMKE01']);
+  check('.wua with nothing but an update is not a game', await m.scanFile(put('Update.wua', wua([['0005000e1010ec00_v64', mk8]]))), null);
+  check('.wud: product code, publisher filled in', pick(await m.scanFile(put('A.wud', wud('AMKP')))), ['WiiU', 'A', null, 'AMKP01']);
+  check('.wux', pick(await m.scanFile(put('B.wux', wux('ARDE')))), ['WiiU', 'B', null, 'ARDE01']);
+  check('a publisher that is not Nintendo', m.wiiUCode('WUP-P-ALBE'), `ALBE${m.wiiUCode('ALBE').slice(4)}`);
+  check('and its real code', /^ALBE(?!01)/.test(m.wiiUCode('ALBE')), true);
+  check('.iso of a Wii U disc is not a Wii game', pick(await m.scanFile(put('wii u game.iso', wud('AMKE')))), ['WiiU', 'wii u game', null, 'AMKE01']);
+  check('damaged .wua: still listed', pick(await m.scanFile(put('Broken.wua', Buffer.alloc(500)))), ['WiiU', 'Broken', null, null]);
+  const lib = path.join(dir, 'wiiu');
+  wiiUFolder(path.join(lib, 'Mario Kart 8 [AMKE01]'), 'AMKE01', '000500001010EC00', 'MARIO KART 8');
+  wiiUFolder(path.join(lib, 'New Game (EUR)'), 'ARPP01', '0005000010101E00', 'New SUPER MARIO BROS. U');
+  wiiUFolder(path.join(lib, 'Mario Kart 8 update'), 'AMKE01', '0005000E1010EC00', 'MARIO KART 8');
+  fs.writeFileSync(path.join(lib, 'homebrew.rpx'), 'x');
+  const found = (await m.scanDirectory(lib)).map(pick).sort();
+  check('folders: one entry per game, updates and loose .rpx left out', found, [['WiiU', 'Mario Kart 8', '000500001010EC00', 'AMKE01'], ['WiiU', 'New SUPER MARIO BROS. U', '0005000010101E00', 'ARPP01']]);
+  const self = await m.scanDirectory(path.join(lib, 'Mario Kart 8 [AMKE01]'));
+  check("the game's own folder can be the library folder", self.map((r) => path.basename(r.filePath)), ['Turbo.rpx']);
+  check('size of a folder game: the whole folder', self[0].fileSizeBytes > 1000, true);
+
+  // Cemu's files
+  const entries = (xml) => Object.fromEntries([...xml.matchAll(/<mapping>(\d+)<\/mapping>\s*<button>(\d+)</g)].map((x) => [x[1], Number(x[2])]));
+  const [p1, p2] = [entries(m.cemuController(0)), entries(m.cemuController(1))];
+  check('player 1: GamePad on controller 0', [/<type>Wii U GamePad</.test(m.cemuController(0)), /<uuid>0</.test(m.cemuController(0)), p1[1], p1[11], p1[17]], [true, true, 13, 0, 39]);
+  check('player 2: Pro Controller on controller 1, Home left alone', [/Pro Controller</.test(m.cemuController(1)), /<uuid>1</.test(m.cemuController(1)), p2[1], p2[11] ?? null, p2[12], p2[18]], [true, true, 13, null, 0, 39]);
+  if (process.platform === 'win32') {
+    const exe = path.join(dir, 'cemu', 'Cemu_2.6', 'Cemu.exe');
+    fs.mkdirSync(path.dirname(exe), { recursive: true });
+    m.configureCemu(exe, true);
+    const data = m.cemuDataDir(exe);
+    check('our Cemu keeps its data in its own folder', data, path.join(path.dirname(exe), 'portable'));
+    check('settings and four controllers', [fs.existsSync(path.join(data, 'settings.xml')), fs.readdirSync(path.join(data, 'controllerProfiles')).length], [true, 4]);
+    fs.writeFileSync(path.join(data, 'settings.xml'), 'mine');
+    fs.rmSync(path.join(data, 'controllerProfiles', 'controller2.xml'));
+    fs.writeFileSync(path.join(data, 'controllerProfiles', 'controller0.xml'), 'mine');
+    m.configureCemu(exe, true);
+    check('what the user set stays', [fs.readFileSync(path.join(data, 'settings.xml'), 'utf8'), fs.readFileSync(path.join(data, 'controllerProfiles', 'controller0.xml'), 'utf8'), fs.existsSync(path.join(data, 'controllerProfiles', 'controller2.xml'))], ['mine', 'mine', false]);
+  }
+}
 
 // --- Switch Title IDs ---
 const id = async (name, data) => (await m.scanFile(put(name, data)))?.titleId ?? null;

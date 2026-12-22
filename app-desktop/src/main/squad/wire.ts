@@ -39,7 +39,7 @@ export type Up =
   | { t: 'create'; name: string; avatar: string | null }
   | { t: 'cmd'; squad: string; cmd: SquadCommand };
 
-const CONSOLES = new Set(['Switch', '3DS', 'GameCube', 'Wii', 'PSP', 'PS2', 'DS', 'GBA']);
+const CONSOLES = new Set(['Switch', '3DS', 'GameCube', 'Wii', 'PSP', 'PS2', 'DS', 'GBA', 'WiiU']);
 const PHASES: RoundPhase[] = ['waiting', 'countdown', 'launching', 'playing', 'closing'];
 const KINDS: ProblemKind[] = ['missing', 'version', 'emulator', 'guests', 'too-many', 'no-host', 'solo', 'launch', 'canceled'];
 const EMU: EmulatorState[] = ['ready', 'missing', 'downloading', 'failed'];

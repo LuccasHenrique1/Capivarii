@@ -94,7 +94,7 @@ export function ensureSpecialRomDirectory(): string {
     if (!fs.existsSync(romDir)) {
       fs.mkdirSync(romDir, { recursive: true });
     }
-    const subfolders = ['Wii', 'GameCube', 'PS2', 'PSP', 'DS', 'GBA', '3DS', 'Switch'];
+    const subfolders = ['Wii', 'WiiU', 'GameCube', 'PS2', 'PSP', 'DS', 'GBA', '3DS', 'Switch'];
     for (const sub of subfolders) {
       const subPath = path.join(romDir, sub);
       if (!fs.existsSync(subPath)) {

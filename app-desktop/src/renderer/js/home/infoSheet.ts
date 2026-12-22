@@ -92,7 +92,7 @@ export function openInfo(rom: RomItem, play?: (rom: RomItem) => void) {
       ${title !== rom.displayName ? `<dt>${t('fact_original_title')}</dt><dd>${esc(rom.displayName)}</dd>` : ''}
       <dt>${t('fact_console')}</dt><dd>${esc(getConsoleFriendlyName(consoleOf(rom)))}</dd>
       <dt>${t('info_emulator')}</dt><dd>${esc(support?.emulator || EMULATOR[rom.console] || '—')}</dd>
-      <dt>${rom.console === 'Switch' ? 'Title ID' : t('fact_game_id')}</dt><dd class="selectable">${esc(rom.titleId || rom.productCode || '—')}</dd>
+      <dt>${rom.console === 'Switch' || (rom.console === 'WiiU' && rom.titleId) ? 'Title ID' : t('fact_game_id')}</dt><dd class="selectable">${esc(rom.titleId || rom.productCode || '—')}</dd>
       <dt>${t('fact_size')}</dt><dd>${formatSize(rom.fileSizeBytes)}</dd>
       <dt>${t('info_last_played')}</dt><dd>${lastPlayed ? formatDate(lastPlayed, true) : t('info_never_played')}</dd>
       ${rom.addedAt > Date.UTC(2005, 0) ? `<dt>${t('fact_added')}</dt><dd>${formatDate(rom.addedAt)}</dd>` : ''}

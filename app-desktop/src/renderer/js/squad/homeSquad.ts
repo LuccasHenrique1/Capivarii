@@ -2,7 +2,7 @@
 // a game is open, what is still to click.
 import type { RomItem } from '../../../main/library/scanner.js';
 import { sameGame, topSuggestion, SQUAD_LIMIT, type Suggestion } from '../../../shared/squad.js';
-import { capabilityOf, squadMax } from '../../../shared/players.js';
+import { capabilityOf, codeOf, squadMax } from '../../../shared/players.js';
 import { esc } from '../html.js';
 import { t } from '../i18n.js';
 import { sfx } from '../sfx.js';
@@ -17,7 +17,6 @@ import { face, pictureOf } from './parts.js';
 import { openCall, openPeople, openPicker } from './dialogs.js';
 import { openVoted, showExit } from './overlay.js';
 
-const codeOf = (r: RomItem) => r.titleId || r.productCode || r.discId || null;
 const localCopy = (g: Suggestion['game']) => store.get().roms.find((r) => sameGame({ console: r.console, title: r.displayName, titleId: codeOf(r) }, g)) || null;
 
 let lastLeader = '';

@@ -63,10 +63,11 @@ let currentView: SettingsView = 'general';
 let selectedTargetDir: string = '';
 
 // Mirrors EMULATOR_CATALOG in main/emulators/downloader.ts
-const AUTO_DOWNLOADABLE = new Set(['DS', 'GBA', 'PSP', '3DS', 'PS2', 'GameCube', 'Wii']);
+const AUTO_DOWNLOADABLE = new Set(['DS', 'GBA', 'PSP', '3DS', 'PS2', 'GameCube', 'Wii', 'WiiU']);
 
 export const CONSOLES_LIST = [
   { id: 'Wii', name: 'Nintendo Wii', short: 'Wii', desc: 'RVL • Dolphin (Wiimote & GCPad)' },
+  { id: 'WiiU', name: 'Nintendo Wii U', short: 'Wii U', desc: 'WUP • Cemu (GamePad & Pro Controller)' },
   { id: 'GameCube', name: 'Nintendo GameCube', short: 'GC', desc: 'DOL • Dolphin GameCube' },
   { id: 'PS2', name: 'PlayStation 2', short: 'PS2', desc: 'Sony PS2 • PCSX2 DEV9 Local Link' },
   { id: 'PSP', name: 'PlayStation Portable', short: 'PSP', desc: 'Sony PSP • PPSSPP Adhoc P2P' },
@@ -1146,7 +1147,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
       btn.textContent = '...';
       btn.disabled = true;
       try {
-        const supportedDownloads = ['GameCube', 'PS2', 'PSP', 'DS', 'GBA', '3DS'];
+        const supportedDownloads = ['GameCube', 'PS2', 'PSP', 'DS', 'GBA', '3DS', 'WiiU'];
         for (const c of supportedDownloads) {
           await ensureEmulator(c);
         }
