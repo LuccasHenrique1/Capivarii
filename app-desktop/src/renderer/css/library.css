@@ -84,21 +84,17 @@ body[data-theme='light'] .lib {
   line-height: 1.15;
   text-align: center;
 }
-.lib-plate kbd,
-.lib-hints kbd {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--plate-ink);
-  color: #fff;
-  font: 800 12px var(--font-family);
-}
+/* The look of the controller buttons is in home.css. */
 .lib-plate kbd {
+  --key: 32px;
   position: absolute;
-  top: 9px;
+  top: 7px;
   left: 10px;
+}
+/* The button sinks with its plate. */
+.lib-plate:active kbd {
+  transform: perspective(90px) translateY(3px) rotateX(30deg) rotateY(-14deg) rotateZ(-5deg);
+  box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.14), 0 1px 0 #97938c, 1px 3px 3px rgba(0, 0, 0, 0.4);
 }
 .lib-plate.active {
   background: linear-gradient(#f6cf9f, var(--accent-bright));
@@ -135,13 +131,6 @@ body[data-theme='light'] .lib {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-.lib-hints kbd {
-  width: 20px;
-  height: 20px;
-  font-size: 11px;
-  background: var(--ink-secondary);
-  color: var(--bg-floor);
 }
 
 /* ---------- search ---------- */
