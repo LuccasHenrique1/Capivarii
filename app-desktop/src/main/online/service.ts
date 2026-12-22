@@ -20,19 +20,23 @@ import {
   type OnlineMode,
   type OnlineResult,
   type OnlineView,
+  type PublicRoom,
   type TailscaleNetwork,
   type PresenceDoc,
   type RoomTestResult,
   type RoomTestStep,
   type TailscaleView,
 } from '../../shared/onlineTypes.js';
-import { TailscaleCli, TailscaleDaemonDownError, TailscaleNotInstalledError, type TsStatus } from './tailscale.js';
+import { SquadNet } from '../squad/net.js';
+import type { Up } from '../squad/wire.js';
+import { TailscaleCli, TailscaleDaemonDownError, TailscaleNotInstalledError, type TsPeer, type TsStatus } from './tailscale.js';
 import { downloadInstaller, InstallError, verifyAndInstall } from './installer.js';
 import { PresenceServer, fetchPresence, type Visitor } from './presence.js';
-import { cleanAvatar, edenNickname } from './guard.js';
+import { cleanAvatar, edenNickname, isTailscaleIPv4 } from './guard.js';
 import { CredentialStore, InviteError } from './invites.js';
 import {
   EdenRoomServer,
+  azaharConfigPath,
   edenConfigPath,
   isEdenExe,
   isProcessRunning,
@@ -42,6 +46,16 @@ import {
 } from './eden.js';
 
 type FakeModule = typeof import('./fakePeer.js');
+type TestNet = import('./testNet.js').TestNetCli;
+
+/** What the squad needs from here, and what it is told. */
+export interface SquadHooks {
+  me: string;
+  publicSquad: () => PresenceDoc['squad'];
+  onStream: (id: string) => void;
+  onUp: (id: string, msg: Up) => { ok: true } | { ok: false; code: string };
+  onDown: (id: string, msg: any) => void;
+}
 
 interface RoomState {
   role: 'host' | 'guest';
@@ -93,6 +107,10 @@ export class OnlineService {
   private presence: PresenceServer;
   private roomServer: EdenRoomServer;
   private credentials: CredentialStore;
+  /** Dev builds only: several apps on one PC (docs/teste-online.md). */
+  testNet: TestNet | null = null;
+  net: SquadNet | null = null;
+  private hooks: SquadHooks | null = null;
 
   constructor(
     private readonly storage: Storage,
@@ -107,6 +125,8 @@ export class OnlineService {
       presence: () => this.myPresence(),
       currentRoomId: () => (this.room?.role === 'host' ? this.room.id : null),
       onVisitor: (v) => this.noteVisitor(v),
+      squad: (req, res, who, ip) => this.net?.handle(req, res, who, ip) ?? false,
+      allowed: (ip) => (this.testNet ? ip.startsWith('127.0.47.') : isTailscaleIPv4(ip)),
     });
     this.roomServer = new EdenRoomServer(() => {
       if (this.room?.role === 'host') {
@@ -120,11 +140,44 @@ export class OnlineService {
     if (__CAPIVARII_DEV__ && process.env.CAPIVARII_FAKE_PEER === '1') {
       this.fake = await import('./fakePeer.js');
     }
+    if (__CAPIVARII_DEV__ && process.env.CAPIVARII_TEST_NET) {
+      const { TestNetCli } = await import('./testNet.js');
+      this.cli = this.testNet = new TestNetCli(process.env.CAPIVARII_TEST_NET);
+    }
     await this.refreshStatus();
     this.schedule();
   }
 
+  /** The squad rides on this service's server, whois check and friend list. */
+  attachSquad(hooks: SquadHooks) {
+    this.hooks = hooks;
+    this.net = new SquadNet({
+      me: () => hooks.me,
+      onStream: (id) => hooks.onStream(id),
+      onDown: (id, msg) => hooks.onDown(id, msg),
+      onUp: (id, msg, who, ip) => {
+        if (msg.t === 'presence') {
+          const key = who.nodeId || ip;
+          const v = this.visitors.get(key);
+          this.noteVisitor({ ip, who, name: msg.doc.name, roomId: v?.roomId || null, lastSeen: Date.now(), presence: { ...msg.doc, id } });
+        }
+        return hooks.onUp(id, msg);
+      },
+      localAddress: () => this.localAddress(),
+    });
+  }
+
+  private localAddress(): string | undefined {
+    return this.testNet?.me.ip;
+  }
+
+  /** The person behind a squad id, as this PC sees them. */
+  friendBySquadId(id: string): FriendView | null {
+    return this.friends().find((f) => f.presence?.id === id) || null;
+  }
+
   stop() {
+    this.net?.close();
     if (this.statusTimer) clearTimeout(this.statusTimer);
     if (this.pollTimer) clearTimeout(this.pollTimer);
     this.roomServer.stop();
@@ -314,6 +367,7 @@ export class OnlineService {
 
   /** Nothing learnt about the devices of one network is valid in another. */
   private forgetPeers() {
+    this.net?.reset();
     this.presenceCache.clear();
     this.visitors.clear();
   }
@@ -417,18 +471,22 @@ export class OnlineService {
               startedAt: room.startedAt,
             }
           : null,
+      id: this.hooks?.me || null,
+      squad: this.hooks?.publicSquad() || null,
     };
   }
 
   private noteVisitor(v: Visitor) {
     const key = v.who.nodeId || v.ip;
     const before = this.visitors.get(key);
+    // Asking for my presence says nothing about theirs.
+    if (v.presence === undefined) v.presence = before?.presence;
     this.visitors.set(key, v);
     if (this.visitors.size > 256) {
       const oldest = [...this.visitors.entries()].sort((a, b) => a[1].lastSeen - b[1].lastSeen)[0];
       if (oldest) this.visitors.delete(oldest[0]);
     }
-    if (!before || before.roomId !== v.roomId || Date.now() - before.lastSeen > GUEST_TTL) this.emit();
+    if (!before || before.roomId !== v.roomId || JSON.stringify(before.presence) !== JSON.stringify(v.presence) || Date.now() - before.lastSeen > GUEST_TTL) this.emit();
   }
 
   setActivity(status: 'menu' | 'playing', game: GameRef | null) {
@@ -439,6 +497,7 @@ export class OnlineService {
   onGameExit() {
     this.setActivity('menu', null);
     if (this.room) this.room.launchedEmulator = false;
+    void this.leave();
   }
 
   private async pollLoop() {
@@ -458,7 +517,8 @@ export class OnlineService {
     const st = this.status;
     if (!st || this.ts.stage !== 'connected') return;
     const name = (this.storage.getConfig().profile.name || '').slice(0, 32);
-    const online = st.peers.filter((p) => p.online);
+    // Nobody can connect to a guest: they come to us.
+    const online = st.peers.filter((p) => p.online && !p.guest);
     await Promise.all(
       online.map(async (peer) => {
         const cached = this.presenceCache.get(peer.nodeId);
@@ -468,7 +528,7 @@ export class OnlineService {
         // Percent-encoded: HTTP header values must stay ASCII.
         if (name) headers['X-Capivarii-Name'] = encodeURIComponent(name);
         if (this.room?.role === 'guest' && this.room.hostIp === peer.ip) headers['X-Capivarii-Room'] = this.room.id;
-        const { doc, reachable } = await fetchPresence(peer.ip, headers);
+        const { doc, reachable } = await fetchPresence(peer.ip, headers, 2500, undefined, this.localAddress());
         this.presenceCache.set(peer.nodeId, {
           doc,
           reachable,
@@ -477,6 +537,7 @@ export class OnlineService {
         });
       })
     );
+    this.syncSquad(online);
     // Guest: follow the host's room (members, and whether it still exists).
     if (this.room?.role === 'guest') {
       const host = this.friends().find((f) => f.id === this.room!.hostFriendId);
@@ -486,6 +547,22 @@ export class OnlineService {
     this.emit();
   }
 
+  private syncSquad(online: TsPeer[]) {
+    if (!this.net) return;
+    const people = online.flatMap((p) => {
+      const doc = this.presenceCache.get(p.nodeId)?.doc;
+      return doc?.id ? [{ id: doc.id, ip: p.ip, nodeId: p.nodeId, guestOf: p.sharedWithMe }] : [];
+    });
+    this.net.sync(people);
+    // A guest cannot be asked, so it tells.
+    for (const p of people) if (p.guestOf) void this.net.post(p.id, { t: 'presence', doc: this.myPresence() });
+  }
+
+  /** Is this PC a guest of that person's? */
+  isGuestOf(id: string): boolean {
+    return !!this.friendBySquadId(id)?.sharedWithMe;
+  }
+
   friends(): FriendView[] {
     const now = Date.now();
     const st = this.status;
@@ -493,6 +570,8 @@ export class OnlineService {
     const seen = new Set<string>();
     if (st && this.ts.stage === 'connected') {
       for (const p of st.peers) {
+        const visitor = p.guest ? this.visitors.get(p.nodeId) : undefined;
+        const guestDoc = visitor && now - visitor.lastSeen < GUEST_TTL ? visitor.presence || null : null;
         const cached = this.presenceCache.get(p.nodeId);
         const user = st.users.get(p.userId);
         const fresh = cached && now - cached.at < 20_000;
@@ -502,11 +581,12 @@ export class OnlineService {
           device: p.hostName || p.dnsName.split('.')[0] || p.ip,
           owner: user?.displayName || user?.login || '',
           mine: !!st.self && p.userId === st.self.userId,
-          tailscaleOnline: p.online,
-          sharedWithMe: p.sharee,
-          guest: false,
-          presence: p.online && fresh ? cached!.doc : null,
-          lastSeen: p.online ? now : p.lastSeen,
+          tailscaleOnline: p.online || !!guestDoc,
+          sharedWithMe: p.sharedWithMe,
+          guest: p.guest,
+          member: !p.guest && !p.sharedWithMe,
+          presence: guestDoc || (p.online && fresh ? cached!.doc : null),
+          lastSeen: p.online || guestDoc ? now : visitor?.lastSeen || p.lastSeen,
         });
         seen.add(p.ip);
       }
@@ -523,7 +603,8 @@ export class OnlineService {
         tailscaleOnline: now - v.lastSeen < GUEST_TTL,
         sharedWithMe: false,
         guest: true,
-        presence: null,
+        member: false,
+        presence: now - v.lastSeen < GUEST_TTL ? v.presence || null : null,
         lastSeen: v.lastSeen,
       });
     }
@@ -599,6 +680,7 @@ export class OnlineService {
       ...extra,
       appResourceDir: app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', '..', 'src', 'renderer', 'assets'),
       code: 'TAILSCALE',
+      title: (req as { title?: string }).title,
     };
   }
 
@@ -685,7 +767,7 @@ export class OnlineService {
         );
         // With the room made inside Eden's own window there is nothing for eden-cli to join, and the host is in it already.
         const useCli = !guiRoom && !!(this.storage.getConfig().settings as any).edenCliJoin && !!EmulatorManager.findEdenCli(eden);
-        await this.launch('Switch', this.launchOptions(req, { isHost: true, localOnly: true, edenCliJoin: useCli ? `${nick}@${selfIp}:${port}` : null }));
+        await this.launch('Switch', this.launchOptions(req, { isHost: true, localOnly: true, edenCliJoin: useCli ? `${nick}@${selfIp}:${port}` : null, netplay: useCli ? null : { nickname: nick, ip: selfIp, port } }));
         room.launchedEmulator = true;
         room.automatic.push({ key: useCli ? 'auto_eden_cli_join' : 'auto_game_launched', params: { title: game.title } });
         if (!useCli && !guiRoom) {
@@ -700,11 +782,9 @@ export class OnlineService {
         }
       } else {
         this.prepareOtherEmulator(room, req, selfIp, true, nick);
-        if (this.launchesGame(req.console)) {
-          await this.launch(req.console, this.launchOptions(req, { isHost: true, localOnly: false, onlineHostIp: selfIp }));
-          room.launchedEmulator = true;
-          room.automatic.push({ key: 'auto_game_launched', params: { title: game.title } });
-        }
+        await this.launch(req.console, this.launchOptions(req, { isHost: true, localOnly: false, onlineHostIp: selfIp, netplay: this.netplayFor(req.console, nick, selfIp, port) }));
+        room.launchedEmulator = true;
+        room.automatic.push({ key: 'auto_game_launched', params: { title: game.title } });
       }
 
       this.room = room;
@@ -722,15 +802,27 @@ export class OnlineService {
       const friend = this.friends().find((f) => f.id === req.friendId);
       const remote = friend?.presence?.room;
       if (!friend || !remote) throw new OnlineFailure('room-gone');
+      return await this.enter(req, { hostIp: friend.ip, hostName: friend.presence!.name, hostFriendId: friend.id, remote });
+    } catch (err: any) {
+      return this.failure(err);
+    }
+  }
+
+  /** Opens the game already pointed at a room on that person's PC. */
+  async enter(
+    req: Omit<JoinRequest, 'friendId'>,
+    host: { hostIp: string; hostName: string; hostFriendId: string | null; remote: PublicRoom }
+  ): Promise<OnlineResult<{ room: MyRoomView }>> {
+    try {
+      const { hostIp, remote } = host;
       if (remote.console !== req.console) throw new OnlineFailure('wrong-console');
       const support = onlineSupportFor(req.console);
       if (!support) throw new OnlineFailure('console-unsupported');
       if (!fs.existsSync(req.romPath)) throw new OnlineFailure('rom-missing');
-      if (!friend.fake && this.ts.stage !== 'connected') throw new OnlineFailure('not-connected');
+      if (!this.fake && this.ts.stage !== 'connected') throw new OnlineFailure('not-connected');
       await this.leave();
 
       const nick = this.nickname();
-      const hostIp = friend.ip;
       const room: RoomState = {
         role: 'guest',
         id: remote.id,
@@ -738,9 +830,9 @@ export class OnlineService {
         console: remote.console,
         emulator: remote.emulator || support.emulator,
         game: remote.game,
-        hostName: friend.presence!.name,
+        hostName: host.hostName,
         hostIp,
-        hostFriendId: friend.id,
+        hostFriendId: host.hostFriendId,
         port: remote.port || support.port,
         max: remote.max,
         startedAt: remote.startedAt,
@@ -759,7 +851,7 @@ export class OnlineService {
         writeEdenMultiplayer(edenConfigPath(eden), { nickname: nick, ip: hostIp, port: room.port });
         room.automatic.push({ key: 'auto_eden_prefilled', params: { ip: hostIp, port: room.port, nick } });
         const useCli = !!(this.storage.getConfig().settings as any).edenCliJoin && !!EmulatorManager.findEdenCli(eden);
-        await this.launch('Switch', this.launchOptions(req, { isHost: false, localOnly: true, edenCliJoin: useCli ? `${nick}@${hostIp}:${room.port}` : null }));
+        await this.launch('Switch', this.launchOptions(req, { isHost: false, localOnly: true, edenCliJoin: useCli ? `${nick}@${hostIp}:${room.port}` : null, netplay: useCli ? null : { nickname: nick, ip: hostIp, port: room.port } }));
         room.launchedEmulator = true;
         room.automatic.push({ key: useCli ? 'auto_eden_cli_join' : 'auto_game_launched', params: { title: req.title } });
         if (!useCli) {
@@ -774,11 +866,9 @@ export class OnlineService {
         }
       } else {
         this.prepareOtherEmulator(room, req, hostIp, false, nick);
-        if (this.launchesGame(req.console)) {
-          await this.launch(req.console, this.launchOptions(req, { isHost: false, localOnly: false, onlineHostIp: hostIp }));
-          room.launchedEmulator = true;
-          room.automatic.push({ key: 'auto_game_launched', params: { title: req.title } });
-        }
+        await this.launch(req.console, this.launchOptions(req, { isHost: false, localOnly: false, onlineHostIp: hostIp, netplay: this.netplayFor(req.console, nick, hostIp, room.port) }));
+        room.launchedEmulator = true;
+        room.automatic.push({ key: 'auto_game_launched', params: { title: req.title } });
       }
       room.steps.push({ key: 'step_same_version' });
 
@@ -790,9 +880,23 @@ export class OnlineService {
     }
   }
 
-  /** Dolphin and melonDS start netplay from their own menus, before the game: we only guide. */
-  private launchesGame(consoleName: string): boolean {
-    return consoleName === '3DS' || consoleName === 'PSP' || consoleName === 'PS2';
+  /**
+   * Dolphin, melonDS and Azahar start netplay from a menu: they open in a window, with the address filled in where
+   * the emulator keeps it, and one click is left. PPSSPP needs nothing.
+   */
+  private netplayFor(consoleName: string, nickname: string, ip: string, port: number) {
+    if (consoleName === 'PSP') return null;
+    if (consoleName === '3DS') {
+      const custom = this.storage.getConfig().settings.customEmulatorPaths?.['3DS'];
+      const exe = EmulatorManager.detectAzahar(custom || undefined).executablePath;
+      try {
+        // Same layout as Eden's file: both come from Citra.
+        if (exe && /azahar/i.test(path.basename(exe))) writeEdenMultiplayer(azaharConfigPath(exe), { nickname, ip, port, roomName: `Capivarii - ${nickname}`, roomPort: port, maxPlayers: 8 });
+      } catch (err) {
+        console.error('Could not fill in Azahar:', err);
+      }
+    }
+    return { nickname, ip, port };
   }
 
   private prepareOtherEmulator(room: RoomState, req: { console: string }, hostIp: string, isHost: boolean, nick: string) {
@@ -804,10 +908,6 @@ export class OnlineService {
       case 'PSP':
         room.automatic.push({ key: 'auto_ppsspp', params: { ip: hostIp } });
         room.steps.push({ key: 'step_ppsspp' });
-        break;
-      case 'PS2':
-        room.automatic.push({ key: 'auto_pcsx2', params: { ip: hostIp } });
-        room.steps.push({ key: 'step_pcsx2' });
         break;
       case '3DS':
         room.steps.push(
@@ -832,7 +932,7 @@ export class OnlineService {
     this.room = null;
     this.fakeHostJoinAt = 0;
     this.roomServer.stop();
-    if (room.launchedEmulator) EmulatorManager.killActiveGame();
+    if (room.launchedEmulator) EmulatorManager.killActiveGame(true);
     this.setActivity('menu', null);
     return { ok: true };
   }

@@ -15,9 +15,12 @@ import { EmulatorDownloader } from './emulators/downloader.js';
 import { EMUFII_ONLINE_ENABLED, OnlineDisabledError } from '../shared/online.js';
 import { mainText } from './i18n.js';
 import { OnlineService } from './online/service.js';
+import { SquadService } from './squad/service.js';
+import { gameWindow, notifyInvite } from './squad/window.js';
 import type { HostRequest, JoinRequest, OnlineMode } from '../shared/onlineTypes.js';
 
 let onlineService: OnlineService | null = null;
+let squadService: SquadService | null = null;
 
 function parseSemver(v: string): number[] {
   const clean = (v || '').replace(/^v/i, '').split('-')[0];
@@ -56,10 +59,12 @@ const wireguard = new WireGuardManager();
 
 export function teardownTunnel(): Promise<void> {
   // Capivarii online: close the presence server and any Eden room this app started.
-  onlineService?.stop();
+  const left = squadService?.stop();
   // The Emufii WireGuard tunnel is never brought up, so there is nothing else to tear down.
-  if (!EMUFII_ONLINE_ENABLED) return Promise.resolve();
-  return wireguard.down();
+  return Promise.resolve(left).then(() => {
+    onlineService?.stop();
+    return EMUFII_ONLINE_ENABLED ? wireguard.down() : undefined;
+  });
 }
 
 type PendingUpdate = { downloadUrl: string; assetName: string | null; releaseUrl: string };
@@ -308,6 +313,7 @@ export function setupIpc(
 
     scannedPaths = new Set(items.map((i) => i.filePath));
     libraryItems = await players.apply(libraryIndex.apply(items));
+    squadService?.libraryChanged();
     return libraryItems;
   });
 
@@ -406,7 +412,7 @@ export function setupIpc(
     const saved = players.correct(rom, correction);
     if (correction !== null && !saved) return { ok: false, code: 'bad-correction' };
     await sendLabels();
-    return { ok: true, sent: false };
+    return { ok: true, sent: !!saved && share === true && (await squad().shareLabel(rom, saved)) };
   });
 
   safeHandle('library:addDirectory', async (_, dir: string) => {
@@ -674,8 +680,26 @@ export function setupIpc(
   // One service for the main window only (the installer window reuses this IPC setup and needs none of it).
   if (!onLaunchInstalledApp && !onlineService) {
     onlineService = new OnlineService(storage, (channel, payload) => send(channel, payload));
+    squadService = new SquadService({
+      online: onlineService,
+      storage,
+      library: () => libraryItems,
+      receiveLabel: (game, correction, by) => {
+        if (players.receive(game, correction, by)) void sendLabels();
+      },
+      send,
+      window: gameWindow(mainWindow),
+      notify: (leader) => notifyInvite(mainWindow, mainText(lang(), 'squadCalled', { name: leader })),
+    });
     void onlineService.start();
   }
+  const squad = () => {
+    if (!squadService) throw new Error('The squad is not available in this window');
+    return squadService;
+  };
+  safeHandle('squad:getState', () => squad().view());
+  safeHandle('squad:home', () => gameWindow(mainWindow).front());
+  safeHandle('squad:act', (_, action: unknown) => squad().act(action));
   const online = () => {
     if (!onlineService) throw new Error('Online is not available in this window');
     return onlineService;
@@ -737,9 +761,15 @@ export function setupIpc(
   });
 
   // --- Emulators ---
+  EmulatorManager.setOnGameStart(() => {
+    gameWindow(mainWindow).startShortcut();
+    send('emulators:game-started');
+  });
   EmulatorManager.setOnGameExit(() => {
     send('emulators:game-closed');
     onlineService?.onGameExit();
+    squadService?.gameClosed();
+    gameWindow(mainWindow).stopShortcut();
   });
 
   safeHandle('emulators:killActiveGame', () => {

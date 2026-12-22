@@ -1,9 +1,9 @@
 // Presence over Tailscale, with no server of ours anywhere.
 //
 // Each Capivarii listens on <its Tailscale IP>:47860 (and nowhere else) and answers one read-only request:
-// GET /capivarii/v1/presence. The caller must come from a Tailscale address that my own tailscaled can name
-// (tailscale whois). There is no endpoint that does anything; the only thing learned from a request is who
-// asked, which is how the host of a Sala aberta (a shared PC, which cannot open connections) finds its guests.
+// GET /capivarii/v1/presence, plus the squad's requests (squad/net.ts). The caller must come from a Tailscale
+// address that my own tailscaled can name (tailscale whois). A request also tells who asked, which is how a shared
+// PC, which cannot open connections to its guests, finds them.
 import http from 'node:http';
 import {
   PRESENCE_MAX_BYTES,
@@ -21,6 +21,8 @@ export interface Visitor {
   /** Room id the caller says it is in (X-Capivarii-Room), when it matches my room. */
   roomId: string | null;
   lastSeen: number;
+  /** A guest sends its presence, because nobody can ask for it. */
+  presence?: PresenceDoc | null;
 }
 
 export interface PresenceServerDeps {
@@ -29,6 +31,10 @@ export interface PresenceServerDeps {
   currentRoomId: () => string | null;
   onVisitor: (v: Visitor) => void;
   log?: (line: string) => void;
+  /** Squad requests (/capivarii/v2/…). Returns false when the request is not one. */
+  squad?: (req: http.IncomingMessage, res: http.ServerResponse, who: CallerIdentity, ip: string) => boolean;
+  /** Dev builds only: which source addresses count as "the network". */
+  allowed?: (ip: string) => boolean;
 }
 
 export class PresenceServer {
@@ -77,7 +83,11 @@ export class PresenceServer {
     const s = this.server;
     this.server = null;
     this.boundIp = null;
-    if (s) await new Promise<void>((r) => s.close(() => r()));
+    if (s) {
+      const done = new Promise<void>((r) => s.close(() => r()));
+      s.closeAllConnections(); // squad streams never end by themselves
+      await done;
+    }
   }
 
   /** Exposed for tests: the whole request path, guard included. */
@@ -94,12 +104,13 @@ export class PresenceServer {
       res.end(text);
     };
     try {
-      const verdict = await evaluateCaller(req.socket.remoteAddress, this.deps.whois);
+      const verdict = await evaluateCaller(req.socket.remoteAddress, this.deps.whois, this.deps.allowed);
       if (!verdict.ok) {
         this.deps.log?.(`presence: refused ${verdict.reason}`);
         req.resume();
         return reply(verdict.status, { error: 'forbidden' });
       }
+      if (this.deps.squad?.(req, res, verdict.who, verdict.ip)) return;
       if (!this.limiter.allow(verdict.ip)) return reply(429, { error: 'slow down' });
       if (req.method !== 'GET') return reply(405, { error: 'method not allowed' });
       if (req.url !== PRESENCE_PATH) return reply(404, { error: 'not found' });
@@ -137,7 +148,8 @@ export function fetchPresence(
   ip: string,
   headers: Record<string, string>,
   timeoutMs = 2500,
-  port = PRESENCE_PORT
+  port = PRESENCE_PORT,
+  localAddress?: string
 ): Promise<{ doc: PresenceDoc | null; reachable: boolean }> {
   return new Promise((resolve) => {
     let settled = false;
@@ -147,7 +159,7 @@ export function fetchPresence(
       resolve({ doc, reachable });
     };
     const req = http.get(
-      { host: ip, port, path: PRESENCE_PATH, headers: { Accept: 'application/json', ...headers }, timeout: timeoutMs, agent: false },
+      { host: ip, port, path: PRESENCE_PATH, headers: { Accept: 'application/json', ...headers }, timeout: timeoutMs, agent: false, localAddress },
       (res) => {
         if (res.statusCode !== 200) {
           res.resume();

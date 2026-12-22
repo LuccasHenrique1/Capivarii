@@ -145,6 +145,11 @@ export const api = {
       ipcRenderer.on('emulators:game-closed', listener);
       return () => ipcRenderer.removeListener('emulators:game-closed', listener);
     },
+    onGameStarted: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('emulators:game-started', listener);
+      return () => ipcRenderer.removeListener('emulators:game-started', listener);
+    },
     killActiveGame: () => ipcRenderer.invoke('emulators:killActiveGame'),
     launchGame: (consoleType: string, options: any) =>
       ipcRenderer.invoke('emulators:launchGame', consoleType, options),
@@ -185,6 +190,22 @@ export const api = {
       const listener = (_: any, data: any) => callback(data);
       ipcRenderer.on('online:update', listener);
       return () => ipcRenderer.removeListener('online:update', listener);
+    },
+  },
+  squad: {
+    getState: () => ipcRenderer.invoke('squad:getState'),
+    act: (action: unknown) => ipcRenderer.invoke('squad:act', action),
+    /** Bring Capivarii in front of the game. */
+    home: () => ipcRenderer.invoke('squad:home'),
+    onUpdate: (callback: (view: any) => void) => {
+      const listener = (_: any, data: any) => callback(data);
+      ipcRenderer.on('squad:update', listener);
+      return () => ipcRenderer.removeListener('squad:update', listener);
+    },
+    onHome: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('squad:home', listener);
+      return () => ipcRenderer.removeListener('squad:home', listener);
     },
   },
   openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),

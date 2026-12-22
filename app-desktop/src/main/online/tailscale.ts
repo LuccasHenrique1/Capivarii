@@ -13,8 +13,10 @@ export interface TsPeer {
   dnsName: string;
   userId: string;
   online: boolean;
-  /** The device was shared into my tailnet by someone else (node sharing). */
-  sharee: boolean;
+  /** Someone shared this device with me: it lives in another tailnet and I am its guest. */
+  sharedWithMe: boolean;
+  /** A guest of mine ("ShareeNode"): it may connect to me, I can never connect to it. */
+  guest: boolean;
   lastSeen: number | null;
 }
 
@@ -109,6 +111,7 @@ export function parseStatus(json: any): TsStatus {
         userId: str(selfRaw.UserID),
       }
     : null;
+  const suffix = str(json?.CurrentTailnet?.MagicDNSSuffix || json?.MagicDNSSuffix, 200).replace(/\.$/, '');
   const peers: TsPeer[] = [];
   for (const p of Object.values<any>(json?.Peer || {})) {
     const ip = firstIPv4(p?.TailscaleIPs);
@@ -121,7 +124,8 @@ export function parseStatus(json: any): TsStatus {
       dnsName: str(p.DNSName, 200),
       userId: str(p.UserID),
       online: !!p.Online,
-      sharee: !!p.ShareeNode,
+      sharedWithMe: !p.ShareeNode && !!suffix && !!p.DNSName && !str(p.DNSName, 300).replace(/\.$/, '').endsWith(`.${suffix}`),
+      guest: !!p.ShareeNode,
       lastSeen: Number.isFinite(last) && last > 0 ? last : null,
     });
   }

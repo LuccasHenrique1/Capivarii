@@ -20,6 +20,7 @@ export function fakeFriends(now: number): FriendView[] {
       tailscaleOnline: true,
       sharedWithMe: false,
       guest: false,
+      member: true,
       lastSeen: now,
       fake: true,
       presence: {
@@ -51,6 +52,7 @@ export function fakeFriends(now: number): FriendView[] {
       tailscaleOnline: true,
       sharedWithMe: false,
       guest: false,
+      member: true,
       lastSeen: now,
       fake: true,
       presence: null,

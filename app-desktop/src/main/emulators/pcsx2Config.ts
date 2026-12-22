@@ -74,3 +74,24 @@ export function addPcsx2Gamepad(ini: string): string {
   }
   return lines.join(eol);
 }
+
+/**
+ * Closing the window saves a "resume" state (a slot of its own, not one of the numbered ones) and asks nothing. A
+ * value the user already set stays.
+ */
+export function saveOnClose(ini: string): string {
+  const eol = ini.includes('\r\n') ? '\r\n' : '\n';
+  const lines = ini.split(/\r?\n/);
+  for (const [section, line] of [['EmuCore', 'SaveStateOnShutdown = true'], ['UI', 'ConfirmShutdown = false']]) {
+    const key = new RegExp(`^${line.split(' ')[0]}\\s*=`);
+    const start = lines.findIndex((l) => l.trim() === `[${section}]`);
+    if (start < 0) {
+      lines.push(`[${section}]`, line, '');
+      continue;
+    }
+    let end = start + 1;
+    while (end < lines.length && !lines[end].startsWith('[')) end++;
+    if (!lines.slice(start, end).some((l) => key.test(l))) lines.splice(start + 1, 0, line);
+  }
+  return lines.join(eol);
+}

@@ -104,6 +104,19 @@ export interface PresenceDoc {
   status: 'menu' | 'playing';
   game: GameRef | null;
   room: PublicRoom | null;
+  /** Squad id of this app, new every time it opens. Absent in versions without the squad (before 0.4.0). */
+  id?: string | null;
+  squad?: PublicSquad | null;
+}
+
+/** The squad someone is in, as their friends see it. */
+export interface PublicSquad {
+  id: string;
+  /** Who runs it: requests to enter go there. */
+  authority: string;
+  leader: string;
+  leads: boolean;
+  count: number;
 }
 
 export const PRESENCE_PATH = '/capivarii/v1/presence';
@@ -125,6 +138,8 @@ export interface FriendView {
   guest: boolean;
   presence: PresenceDoc | null;
   lastSeen: number | null;
+  /** This person is in another network: they came in through shared machines, or this PC did. */
+  member: boolean;
   fake?: boolean;
 }
 
