@@ -2,6 +2,11 @@
 import { registerTranslations } from '../i18n.js';
 
 const ptBR: Record<string, string> = {
+  splash_hint: 'Aperte qualquer botão para entrar',
+  splash_connecting: 'Rede Capivarias · conectando ao Tailscale…',
+  splash_connected: 'Rede Capivarias · Tailscale conectado',
+  splash_offline: 'Rede Capivarias · Tailscale desconectado',
+
   nav_home: 'Início',
   about_license_box: 'Caixas 3D (visualizador)',
   about_license_pdfjs: 'PDF.js (Apache-2.0)',
@@ -112,6 +117,11 @@ const ptBR: Record<string, string> = {
 };
 
 const en: Record<string, string> = {
+  splash_hint: 'Press any button to enter',
+  splash_connecting: 'Capivarias Network · connecting to Tailscale…',
+  splash_connected: 'Capivarias Network · Tailscale connected',
+  splash_offline: 'Capivarias Network · Tailscale disconnected',
+
   nav_home: 'Home',
   about_license_box: '3D boxes (viewer)',
   about_license_pdfjs: 'PDF.js (Apache-2.0)',

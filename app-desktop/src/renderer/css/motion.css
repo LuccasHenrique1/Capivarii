@@ -168,30 +168,86 @@ dialog[data-closing]::backdrop {
 
 /* Splash */
 .splash-view {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   height: 100%;
-  gap: 32px;
   cursor: pointer;
 }
 
+/* The caramel tile with two small ears and a dark C. */
 .splash-logo {
-  width: 168px;
-  height: 168px;
-  object-fit: contain;
+  --s: 124px;
+  position: relative;
+  width: var(--s);
+  height: var(--s);
   animation: logo-pulse 2.2s infinite ease-in-out;
+}
+.splash-logo::before,
+.splash-logo::after {
+  content: '';
+  position: absolute;
+  top: -5%;
+  width: 20%;
+  height: 20%;
+  border-radius: 50%;
+  background: var(--accent-deep);
+}
+.splash-logo::before {
+  left: 16%;
+}
+.splash-logo::after {
+  right: 16%;
+}
+.splash-logo span {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 31%;
+  background: var(--accent-bright);
+  color: var(--accent-ink);
+  font: 800 calc(var(--s) * 0.6) / 1 var(--font-family);
+}
+.splash-name {
+  margin: 34px 0 0;
+  color: var(--ink-primary);
+  font-size: 42px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.splash-status {
+  margin: 12px 0 26px;
+  color: var(--ink-secondary);
+  font-size: 15px;
+}
+.splash-hint {
+  position: absolute;
+  bottom: 34px;
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 15px;
+}
+.splash-version {
+  position: absolute;
+  right: 30px;
+  bottom: 34px;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  opacity: 0.7;
 }
 
 @keyframes logo-pulse {
   0%, 100% {
     transform: scale(1);
-    filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.45));
+    filter: drop-shadow(0 6px 18px rgba(227, 161, 95, 0.22));
   }
   50% {
-    transform: scale(1.035);
-    filter: drop-shadow(0 20px 36px rgba(227, 161, 95, 0.35));
+    transform: scale(1.03);
+    filter: drop-shadow(0 8px 26px rgba(227, 161, 95, 0.4));
   }
 }
 
@@ -204,19 +260,19 @@ dialog[data-closing]::backdrop {
 }
 
 .signal-pip {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background-color: var(--pip-color);
   opacity: 0.22;
   animation: pip-charge 1.4s infinite ease-in-out alternate;
 }
 
-.signal-pip:nth-child(1) { --pip-color: #F0B97E; animation-delay: 0s; }
-.signal-pip:nth-child(2) { --pip-color: #E3A15F; animation-delay: 0.28s; }
-.signal-pip:nth-child(3) { --pip-color: #C9A98A; animation-delay: 0.56s; }
-.signal-pip:nth-child(4) { --pip-color: #8DBEDD; animation-delay: 0.84s; }
-.signal-pip:nth-child(5) { --pip-color: #58B8EF; animation-delay: 1.12s; }
+.signal-pip:nth-child(1) { --pip-color: var(--accent-bright); animation-delay: 0s; }
+.signal-pip:nth-child(2) { --pip-color: var(--accent-bright); animation-delay: 0.28s; }
+.signal-pip:nth-child(3) { --pip-color: var(--accent-bright); animation-delay: 0.56s; }
+.signal-pip:nth-child(4) { --pip-color: var(--accent-bright); animation-delay: 0.84s; }
+.signal-pip:nth-child(5) { --pip-color: var(--accent-bright); animation-delay: 1.12s; }
 
 @keyframes pip-charge {
   0%, 15% {

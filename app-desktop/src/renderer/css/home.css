@@ -321,7 +321,7 @@ body[data-screen='home'] .app-rail {
   align-items: center;
   gap: 6px;
 }
-/* Controller buttons, seen from above at an angle: a domed white cap, its side wall and the shadow it drops. */
+/* Controller buttons seen from the front: a round white cap with a thin lower edge and a soft shadow, letter upright. */
 .home-hints kbd,
 .box-hints kbd,
 .lib-hints kbd,
@@ -337,13 +337,10 @@ body[data-screen='home'] .app-rail {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: radial-gradient(circle at 36% 24%, #fff 0 26%, #f1f0ee 52%, #d3d0cb 100%);
+  background: linear-gradient(#fff 0 45%, #ecebe8);
   color: #6a6661;
   font: 800 calc(var(--key) * 0.52) / 1 var(--font-family);
-  text-shadow: 0 1px 0 #fff;
-  transform: perspective(90px) rotateX(30deg) rotateY(-14deg) rotateZ(-5deg);
-  box-shadow: inset 0 1px 1px #fff, inset 0 -2px 3px rgba(0, 0, 0, 0.14), 0 1px 0 #b9b5af, 0 2px 0 #a8a49d, 0 3px 0 #97938c,
-    0 4px 0 #87837c, 2px 8px 7px rgba(0, 0, 0, 0.42);
+  box-shadow: inset 0 -1px 1px rgba(0, 0, 0, 0.08), 0 2px 0 #bdb9b3, 0 4px 6px rgba(0, 0, 0, 0.38);
   transition: transform 0.12s, box-shadow 0.12s;
 }
 .home-hints kbd,
