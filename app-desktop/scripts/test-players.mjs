@@ -40,6 +40,24 @@ is('several on one Switch and surely no wireless: Parsec', m.labelFor('Switch', 
 is('Monster Hunter Freedom Unite (PSP)', known('PSP', 'ULUS-10391'), 'adhoc', 4, true);
 is('PSP multiplayer of unknown size', m.labelFor('PSP', { lan: -1 }), 'adhoc', null, true);
 
+// --- Wii U: on the host's screen, never "online" ---
+is('Mario Kart 8 (Wii U): 4 on the host\'s screen', known('WiiU', 'AMKE01', 'Mario Kart 8 (USA)'), 'stream', 4, true);
+is('never more than four controllers', m.labelFor('WiiU', { local: 5, wifi: 12 }), 'stream', 4, true);
+is('Breath of the Wild', m.labelFor('WiiU', { solo: true }), 'solo', 1, false);
+is('only its own online: no guess', m.labelFor('WiiU', { wifi: 8 }), 'unknown', null, true);
+check('Wii U never gets ONLINE PELO CAPIVARII, not even by hand', !m.correctionChoices('WiiU').includes('cap') && m.cleanCorrection('WiiU', { label: 'cap', max: 4 }) === null
+  && [0, 1, 2, 4, 8, -1].every((local) => m.labelFor('WiiU', { local, lan: 8, wifi: 8 }).label !== 'cap'));
+is('fixed by hand', m.correctedInfo('WiiU', { label: 'stream', max: 8 }), 'stream', 4, true);
+{
+  const xml = `<x><game name="Mario Kart 8 (USA)"><id>AMKE01</id><type>WiiU</type><wi-fi players="12"/><input players="4"/></game>
+    <game name="The Legend of Zelda: Breath of the Wild (USA)"><id>ALZE01</id><type>WiiU</type><wi-fi players="0"/><input players="1"/></game>
+    <game name="Nobody Knows (USA)"><id>ZZZE01</id><type>WiiU</type><input players="1"/></game></x>`;
+  const table = m.parseTdb('wiiu', xml, db);
+  is('GameTDB: Mario Kart 8', m.labelFor('WiiU', m.tdbFacts(table.AMKE)), 'stream', 4, true);
+  is('GameTDB says 1 and Wikidata agrees', m.labelFor('WiiU', m.tdbFacts(table.ALZE)), 'solo', 1, false);
+  check('GameTDB says 1 and nobody confirms', !table.ZZZE);
+}
+
 // --- The number is the one of the mode the squad opens ---
 is('Mario Kart Wii: 4 in netplay, not the 12 of its old Wi-Fi', m.labelFor('Wii', { local: 4, wifi: 12 }), 'cap', 4, true);
 is('Wii game with only its own online: true label, not for the squad', m.labelFor('Wii', { local: 1, wifi: 8 }), 'wifi', 8, false);
@@ -55,6 +73,7 @@ check('a one-player game has no squad', m.squadMax('PS2', m.labelFor('PS2', { lo
 for (const [c, code, want] of [
   ['3DS', 'CTR-P-AMKE', 'AMKE'], ['3DS', '0004000000030800', null], ['PSP', 'ULUS10391', 'ULUS10391'], ['PSP', 'ULUS-10391', 'ULUS10391'],
   ['PS2', 'SCUS_971.98', 'SCUS97198'], ['Switch', '0100152000022800', '0100152000022000'], ['Wii', 'RMCP01', 'RMCP01'], ['DS', 'AMCE', 'AMCE'],
+  ['WiiU', 'AMKE01', 'AMKE'], ['WiiU', 'WUP-P-AMKE', 'AMKE'], ['WiiU', '000500001010EC00', null],
 ]) check(`sourceKey(${c}, ${code})`, m.sourceKey(c, code) === want, String(m.sourceKey(c, code)));
 check('titles fold the same', m.foldTitle('Legend of Zelda, The - Twilight Princess (USA)') === m.foldTitle('The Legend of Zelda: Twilight Princess'));
 

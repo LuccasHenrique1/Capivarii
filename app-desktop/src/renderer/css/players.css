@@ -1,4 +1,4 @@
-/* Player labels (docs/design-squad/Etiquetas.dc.html): the same six colours everywhere. */
+/* Player labels (docs/design-squad/Etiquetas.dc.html): the same seven colours everywhere. */
 .pl-pill {
   align-self: flex-start;
   display: inline-block;
@@ -20,6 +20,10 @@
   color: #0c2e1c;
 }
 .pl-pill.wifi {
+  background: #58b8ef;
+  color: #0b2a3d;
+}
+.pl-pill.stream {
   background: #58b8ef;
   color: #0b2a3d;
 }

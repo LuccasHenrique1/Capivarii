@@ -331,11 +331,11 @@ button.sq-text {
   color: var(--sq-warn);
 }
 .pl-ink.cap { color: #55c98a; }
-.pl-ink.wifi { color: #58b8ef; }
+.pl-ink.wifi, .pl-ink.stream { color: #58b8ef; }
 .pl-ink.adhoc { color: #c3b1ff; }
 .pl-ink.parsec { color: #e3a15f; }
 body[data-theme='light'] .pl-ink.cap { color: #1f7d4b; }
-body[data-theme='light'] .pl-ink.wifi { color: #1d6fa8; }
+body[data-theme='light'] .pl-ink.wifi, body[data-theme='light'] .pl-ink.stream { color: #1d6fa8; }
 body[data-theme='light'] .pl-ink.adhoc { color: #6546c9; }
 body[data-theme='light'] .pl-ink.parsec { color: #9a5a17; }
 .sq-x {

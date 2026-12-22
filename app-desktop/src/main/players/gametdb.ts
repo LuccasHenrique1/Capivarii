@@ -1,16 +1,17 @@
-// Player counts from GameTDB (https://www.gametdb.com) for Wii, GameCube, DS and 3DS. The database is downloaded on
+// Player counts from GameTDB (https://www.gametdb.com) for Wii, GameCube, DS, 3DS and Wii U. The database is downloaded on
 // the user's PC, only for consoles in the library, reduced to the few numbers we need and kept for a month.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { foldTitle, type PlayerFacts } from '../../shared/players.js';
 
-export type TdbSystem = 'wii' | 'ds' | '3ds';
-export const TDB_SYSTEM: Record<string, TdbSystem> = { Wii: 'wii', GameCube: 'wii', DS: 'ds', '3DS': '3ds' };
+export type TdbSystem = 'wii' | 'ds' | '3ds' | 'wiiu';
+export const TDB_SYSTEM: Record<string, TdbSystem> = { Wii: 'wii', GameCube: 'wii', DS: 'ds', '3DS': '3ds', WiiU: 'wiiu' };
 const URLS: Record<TdbSystem, string> = {
   wii: 'https://www.gametdb.com/wiitdb.zip?LANG=EN&GAMECUBE=1',
   ds: 'https://www.gametdb.com/dstdb.zip?LANG=EN',
   '3ds': 'https://www.gametdb.com/3dstdb.zip?LANG=EN',
+  wiiu: 'https://www.gametdb.com/wiiutdb.zip?LANG=EN',
 };
 const MAX_AGE = 30 * 24 * 3600 * 1000;
 const MAX_ZIP = 20 * 1024 * 1024;
@@ -44,7 +45,7 @@ export type TdbTable = Record<string, [number, number, number, number]>;
 
 /**
  * GameTDB writes "1" for any game nobody documented. On Wii and GameCube every entry is documented; on DS and 3DS
- * a "1" only counts when Wikidata also lists the game as single-player.
+ * Wii U a "1" only counts when Wikidata also lists the game as single-player.
  */
 export function parseTdb(system: TdbSystem, xml: string, lists: TitleLists): TdbTable {
   const sets = new Map<string, Set<string>>();
@@ -68,6 +69,10 @@ export function parseTdb(system: TdbSystem, xml: string, lists: TitleLists): Tdb
     if (system === 'wii') {
       local = attr(/<input players="(\d+)"/);
       if (local === 1 && has('multi', type === 'GameCube' ? 'GameCube' : 'Wii', name)) local = 0;
+    } else if (system === 'wiiu') {
+      const n = attr(/<input players="(\d+)"/);
+      if (n > 1) local = n;
+      else if (n === 1 && wifi <= 1 && has('solo', 'WiiU', name)) solo = 1;
     } else {
       const n = system === 'ds'
         ? Math.max(attr(/<input[^>]*players-multi-cart="(\d+)"/), attr(/<input[^>]*players-single-cart="(\d+)"/))

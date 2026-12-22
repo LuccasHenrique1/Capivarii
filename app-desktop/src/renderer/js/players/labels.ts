@@ -1,4 +1,4 @@
-// The six player labels (docs/design-squad/Etiquetas): on covers, on the Information sheet and in the squad's vote.
+// The seven player labels (docs/design-squad/Etiquetas): on covers, on the Information sheet and in the squad's vote.
 import type { RomItem } from '../../../main/library/scanner.js';
 import { capabilityOf, correctionChoices, type PlayerLabel, type PlayersInfo } from '../../../shared/players.js';
 import { store } from '../state.js';
@@ -26,6 +26,12 @@ registerTranslations({
     pl_parsec_n: '{n} LOCAIS · SÓ PELO PARSEC',
     pl_parsec_short: 'LOCAL · PARSEC',
     pl_parsec_short_n: '{n} LOCAIS · PARSEC',
+    pl_stream: 'LOCAL · PELA TELA DO HOST',
+    pl_stream_n: 'ATÉ {n} · PELA TELA DO HOST',
+    pl_stream_short: 'TELA DO HOST',
+    pl_stream_short_n: 'ATÉ {n} · TELA DO HOST',
+    pl_about_stream: 'Só o host abre o jogo, e os outros jogam na tela dele pela Steam. Dá para jogar com o squad, e só o host precisa ter o jogo.',
+    pl_fix_stream: 'Pela tela do host',
     pl_solo: '1 JOGADOR',
     pl_unknown: 'NÃO SABEMOS',
     pl_about_cap: 'O emulador mantém todo mundo junto pela rede. Dá para jogar com o squad.',
@@ -73,6 +79,12 @@ registerTranslations({
     pl_parsec_n: '{n} LOCAL · PARSEC ONLY',
     pl_parsec_short: 'LOCAL · PARSEC',
     pl_parsec_short_n: '{n} LOCAL · PARSEC',
+    pl_stream: "LOCAL · ON THE HOST'S SCREEN",
+    pl_stream_n: "UP TO {n} · ON THE HOST'S SCREEN",
+    pl_stream_short: "HOST'S SCREEN",
+    pl_stream_short_n: "UP TO {n} · HOST'S SCREEN",
+    pl_about_stream: 'Only the host opens the game, and the others play on its screen through Steam. The squad can play it, and only the host needs the game.',
+    pl_fix_stream: "On the host's screen",
     pl_solo: '1 PLAYER',
     pl_unknown: 'NOT SURE',
     pl_about_cap: 'The emulator keeps everyone in sync over the network. The squad can play it.',
