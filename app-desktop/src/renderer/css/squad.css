@@ -266,7 +266,7 @@ button.sq-text {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: clamp(76px, 24vh, 300px);
+  max-height: clamp(70px, 21vh, 300px);
   overflow-y: auto;
 }
 .sq-vote {
@@ -887,7 +887,7 @@ body[data-screen='friends'] .app-rail {
   right: 0;
   bottom: -13px;
   height: 14px;
-  background: radial-gradient(circle at 11px 0, var(--c) 10px, transparent 11px) 0 0/22px 14px repeat-x;
+  background: radial-gradient(circle at 11px 0, var(--c) 10px, transparent 11px) 0 0/22px 14px round no-repeat;
 }
 .fr-wave.ok {
   --c: #55c98a;
