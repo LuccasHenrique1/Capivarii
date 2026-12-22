@@ -266,7 +266,8 @@ button.sq-text {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: clamp(76px, calc(100vh - 620px), 300px);
+  /* Two whole suggestions at least: full screen is zoomed, so it has the room of a 640 px window. */
+  max-height: clamp(108px, calc(100vh - 590px), 300px);
   overflow-y: auto;
 }
 .sq-vote {
@@ -274,8 +275,11 @@ button.sq-text {
   flex: none;
   align-items: center;
   gap: 12px;
-  padding: 9px 12px;
+  padding: 5px 12px;
   border-radius: 14px;
+}
+.sq-panel:has(.sq-vote) .sq-head span {
+  display: none;
 }
 .sq-vote.mine {
   background: var(--plate-bg-low);
@@ -1010,14 +1014,16 @@ body[data-screen='friends'] .app-rail {
     white-space: nowrap;
   }
 }
-@media (max-height: 620px) {
+@media (max-height: 680px) {
   .home.squad-on .home-db {
-    width: 44px;
-    height: 44px;
+    width: 46px;
+    height: 46px;
   }
   .home.squad-on .home-dock {
     padding: 5px 12px;
   }
+}
+@media (max-height: 620px) {
   .home.squad-on .home-gtitle {
     margin-bottom: 2px;
   }
@@ -1029,7 +1035,7 @@ body[data-screen='friends'] .app-rail {
     gap: 6px;
   }
   .home.squad-on .sq-votes {
-    max-height: 66px;
+    max-height: 80px;
   }
   .home.squad-on .home-all,
   .home.squad-on .home-all * {
