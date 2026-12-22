@@ -83,9 +83,9 @@ export function toDataUrl(url: string | null | undefined): Promise<string | null
 /** Covers whose shape differs from the space they fill by more than this are fitted instead of stretched. */
 const FIT_TOLERANCE = 1.15;
 
-export function needsFit(width: number, height: number, aspect: number, tolerance = FIT_TOLERANCE): boolean {
+export function needsFit(width: number, height: number, aspect: number): boolean {
   const ratio = width / height / aspect;
-  return Math.max(ratio, 1 / ratio) > tolerance;
+  return Math.max(ratio, 1 / ratio) > FIT_TOLERANCE;
 }
 
 const fittedCache = new Map<string, Promise<string>>();

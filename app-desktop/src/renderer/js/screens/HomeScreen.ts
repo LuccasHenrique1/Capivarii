@@ -1,5 +1,5 @@
 // Início (etapa 3), after the approved prototype (docs/prototipo-inicio): session bar, a row of the 12 games
-// played last as equal square cards plus "Todos os jogos", a dock of round buttons and the input hints.
+// played last as covers of one height plus "Todos os jogos", a dock of round buttons and the input hints.
 import type { RomItem } from '../../../main/library/scanner.js';
 import { store } from '../state.js';
 import { sfx } from '../sfx.js';
@@ -9,6 +9,7 @@ import { nav, type PadButton } from '../navigation.js';
 import { resolveTheme } from '../theme.js';
 import { connected, getOnline, mountLive } from '../online/onlineStore.js';
 import { openInviteModal } from '../online/OnlineUi.js';
+import { caseOf } from '../shelf3d.js';
 import { openSettingsView } from './SettingsScreen.js';
 import { visibleRoms, romTitle, renderArtwork, romMenu, addRomFolder } from './LibraryScreen.js';
 import { openLibrary } from '../library/libraryView.js';
@@ -78,6 +79,14 @@ function avatars(): string {
   return me + others;
 }
 
+/** Width / height of the covers already seen, so a redraw starts with the right widths. */
+const seenAspects = new Map<string, number>();
+
+function coverAspect(rom: RomItem): number {
+  // Until the cover loads: the shape of the console's box, or a square for Switch, whose art is square.
+  return seenAspects.get(rom.artworkUrl || rom.id) ?? (rom.console === 'Switch' ? 1 : caseOf(rom) || 1);
+}
+
 export function renderHomeScreen(container: HTMLElement): () => void {
   const games = recentGames();
   if (selected > games.length) selected = 0;
@@ -106,7 +115,7 @@ export function renderHomeScreen(container: HTMLElement): () => void {
                  <div class="home-track" id="homeTrack">
                    ${games
                      .map(
-                       (r, i) => `<div class="home-tile" data-i="${i}" role="button" tabindex="-1" aria-label="${esc(romTitle(r))}">
+                       (r, i) => `<div class="home-tile" data-i="${i}" style="--a:${coverAspect(r)}" role="button" tabindex="-1" aria-label="${esc(romTitle(r))}">
                          <div class="home-flat">${renderArtwork(r, 'rom-artwork')}</div>
                        </div>`
                      )
@@ -361,8 +370,24 @@ export function renderHomeScreen(container: HTMLElement): () => void {
     })
   );
 
+  // Each card takes the width of its own cover; very long images are cropped.
+  track?.addEventListener(
+    'load',
+    (e) => {
+      const img = e.target as HTMLImageElement;
+      const tile = img.closest<HTMLElement>('.home-tile');
+      const rom = games[Number(tile?.dataset.i)];
+      if (!tile || !rom || !img.naturalWidth) return;
+      const aspect = Math.max(0.5, Math.min(1.6, img.naturalWidth / img.naturalHeight));
+      seenAspects.set(rom.artworkUrl || rom.id, aspect);
+      tile.style.setProperty('--a', String(aspect));
+    },
+    true
+  );
+
   const ro = new ResizeObserver(() => render());
   if (shelfEl) ro.observe(shelfEl);
+  if (track) ro.observe(track);
   cleanups.push(() => ro.disconnect());
   // Fonts and tile sizes settle a moment after the first paint.
   requestAnimationFrame(() => render());

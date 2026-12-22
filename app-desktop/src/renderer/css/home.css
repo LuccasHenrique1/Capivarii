@@ -200,13 +200,13 @@ body[data-screen='home'] .app-rail {
   position: relative;
   flex-shrink: 0;
   height: var(--h);
-  width: var(--h);
+  width: calc(var(--h) * var(--a, 1));
   border-radius: 8px;
   cursor: pointer;
   outline: none;
   transition: box-shadow 0.16s;
 }
-/* Every card keeps its size: the selected one gets a frame, with a gap around the art. */
+/* Same height for all, as wide as the cover (HomeScreen sets --a). The selected one gets a frame, with a gap around the art. */
 .home-tile.sel {
   box-shadow: 0 0 0 4px var(--bg-floor), 0 0 0 9px var(--home-acc);
 }
@@ -252,7 +252,6 @@ body[data-screen='home'] .app-rail {
 }
 
 /* Art of another shape than its frame: whole, over a blurred copy (main.ts sets --art). */
-.home-flat:has(> .art-fit)::before,
 .info-cover:has(> .art-fit)::before,
 .lib-cover:has(> .art-fit)::before {
   content: '';
