@@ -17,6 +17,7 @@ export function cemuDataDir(exe: string): string {
 }
 
 /** Without a settings file Cemu opens a "Getting Started" window and waits for a click. */
+/** api 1 is Vulkan; Cemu goes back to OpenGL by itself when the graphics card has none (ActiveSettings.cpp). */
 export const CEMU_SETTINGS = `<?xml version="1.0" encoding="UTF-8"?>
 <content>
     <check_update>false</check_update>
@@ -26,6 +27,9 @@ export const CEMU_SETTINGS = `<?xml version="1.0" encoding="UTF-8"?>
     <vk_warning>true</vk_warning>
     <gp_download>true</gp_download>
     <play_boot_sound>false</play_boot_sound>
+    <Graphic>
+        <api>1</api>
+    </Graphic>
 </content>
 `;
 
