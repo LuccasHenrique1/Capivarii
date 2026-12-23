@@ -2,7 +2,7 @@
 
 O squad usa o mesmo servidor da presença, na porta `47860`, que só escuta no IP do Tailscale. Código: `src/main/squad/`.
 
-A versão 3 (Capivarii 0.5.0) trouxe os jogos na tela do host. Os endereços continuam em `/v2/`, mas as mensagens levam `v: 3`, e quem tem outra versão não entra: o app pede para atualizar.
+A versão 3 é a da 0.4.0 publicada e já inclui os jogos na tela do host. Os endereços continuam em `/v2/`, mas as mensagens levam `v: 3`, e quem tem outra versão não entra: o app pede para atualizar.
 
 ## Quem abre conexão com quem
 

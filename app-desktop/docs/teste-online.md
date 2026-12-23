@@ -43,7 +43,7 @@ Chamamos de **Dono** quem cuida da rede e de **Amigo** a outra pessoa.
 
 ### O que cada um precisa
 
-- Windows 10 ou 11 com o Capivarii 0.5.0. Os dois na mesma versão: a 0.4.0 e a 0.5.0 não entram no mesmo squad.
+- Windows 10 ou 11 com o Capivarii 0.4.0 publicado no GitHub. Builds de teste antigos da 0.4.0, sem Wii U, não entram no mesmo squad.
 - A própria cópia do jogo, na mesma versão e atualização. O Capivarii não fornece jogos, chaves nem firmware.
 - Uma conta Google, Microsoft ou GitHub **própria**. Nunca usem a mesma.
 
@@ -90,7 +90,7 @@ Você e um amigo, com Mario Kart 8. Só o seu PC roda o jogo.
 ### Antes
 
 - **Você (host):** a Steam instalada e com a conta aberta, o Mario Kart 8 na biblioteca do Capivarii e um controle. Você precisa ser **membro** da rede.
-- **Amigo:** só o Capivarii 0.5.0, um controle, e a Steam ou o app [Steam Link](https://store.steampowered.com/remoteplay). Ele não precisa do jogo nem do Cemu.
+- **Amigo:** só o Capivarii 0.4.0, um controle, e a Steam ou o app [Steam Link](https://store.steampowered.com/remoteplay). Ele não precisa do jogo nem do Cemu.
 - Opcional: cada um abre **Amigos › Perfil › Conta da Steam** e clica em **Ligar**. Se vocês também forem amigos na Steam, o convite chega no chat dela.
 - Feche janelas com coisas pessoais: o amigo vê a sua tela inteira quando o jogo não está na frente.
 

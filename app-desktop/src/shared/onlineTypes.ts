@@ -106,7 +106,7 @@ export interface PresenceDoc {
   room: PublicRoom | null;
   /** Squad id of this app, new every time it opens. Absent in versions without the squad (before 0.4.0). */
   id?: string | null;
-  /** Version of the squad's messages. Absent before 0.5.0. Two different ones cannot be in one squad. */
+  /** Version of the squad's messages. Absent before the 0.4.0 that was released. Two different ones cannot be in one squad. */
   proto?: number | null;
   squad?: PublicSquad | null;
 }
