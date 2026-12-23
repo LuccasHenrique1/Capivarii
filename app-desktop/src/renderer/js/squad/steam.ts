@@ -29,6 +29,7 @@ export const isViewer = (v: SquadView | null) => {
 
 function who(r: Round, me = ''): string {
   const s = r.stream;
+  if (s?.stage === 'manual') return ''; // nobody tells Capivarii who comes in this way
   const others = r.players.filter((id) => id !== r.host && id !== me && !r.out.includes(id));
   const inside = others.filter((id) => s?.joined.includes(id));
   const missing = others.filter((id) => !s?.joined.includes(id));
