@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/LuccasHenrique1/Capivarii/releases/latest"><img src=".github/readme/btn-baixar.png" height="54" alt="Baixar para Windows"></a>
   &nbsp;
-  <a href=".github/readme/capivarii.mp4"><img src=".github/readme/btn-video.png" height="54" alt="Ver o vídeo"></a>
+  <a href="https://cdn.jsdelivr.net/gh/LuccasHenrique1/Capivarii@v0.4.0/.github/readme/capivarii.mp4"><img src=".github/readme/btn-video.png" height="54" alt="Ver o vídeo"></a>
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@ O **Capivarii** junta os jogos dos seus emuladores numa tela só, com cara de vi
 
 Antes da contagem, ele confere se todos têm o jogo na mesma versão e prepara o emulador que faltar.
 
-Prefere assistir? O [vídeo do Capivarii](.github/readme/capivarii.mp4) mostra tudo em movimento.
+Prefere assistir? O [vídeo do Capivarii](https://cdn.jsdelivr.net/gh/LuccasHenrique1/Capivarii@v0.4.0/.github/readme/capivarii.mp4) mostra tudo em movimento.
 
 <p align="center">
   <img src=".github/readme/pcs.gif" width="100%" alt="Três telas do Capivarii, lado a lado, mostram a contagem e abrem o mesmo jogo juntas">

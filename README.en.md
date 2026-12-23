@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/LuccasHenrique1/Capivarii/releases/latest"><img src=".github/readme/btn-download.png" height="54" alt="Download for Windows"></a>
   &nbsp;
-  <a href=".github/readme/capivarii.mp4"><img src=".github/readme/btn-watch.png" height="54" alt="Watch the video"></a>
+  <a href="https://cdn.jsdelivr.net/gh/LuccasHenrique1/Capivarii@v0.4.0/.github/readme/capivarii.mp4"><img src=".github/readme/btn-watch.png" height="54" alt="Watch the video"></a>
 </p>
 
 <p align="center">
