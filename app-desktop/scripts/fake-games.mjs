@@ -154,6 +154,8 @@ const GAMES = {
 const SETS = {
   all: Object.keys(GAMES).filter((k) => k !== 'mkwEU'),
   lucas: ['mk8u', 'sm3dw', 'mk8', 'smash', 'mkwUS', 'melee', 'mhfu', 'sly', 'burnout', 'mkds', 'hollow'],
+  // Gui has no Wii U games: those play on the host's screen.
+  gui: ['mk8', 'smash', 'mkwUS', 'melee', 'mhfu', 'mkds'],
   // Carol has no Mario Kart 8 and has another region of Mario Kart Wii.
   carol: ['smash', 'mkwEU', 'melee', 'mkds', 'sly'],
 };

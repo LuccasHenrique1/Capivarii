@@ -1,3 +1,4 @@
+import { bindSteamProfile, steamProfileRow } from '../squad/steam.js';
 import { store } from '../state.js';
 import { sfx } from '../sfx.js';
 import { esc, initials } from '../html.js';
@@ -1010,6 +1011,7 @@ function renderLocalProfileTab(): string {
       </div>
       ${profile.avatarDataUrl ? `<button class="link-btn danger" id="btnFloatingRemoveAvatar">${esc(t('remove_photo'))}</button>` : ''}
       <div class="ol-profile-hint">${esc(t('ol_profile_hint'))}</div>
+      ${steamProfileRow()}
     </div>
   `;
 }
@@ -1074,6 +1076,7 @@ function renderProfileTab(): string {
 }
 
 function attachProfileListeners(panel: HTMLElement) {
+  bindSteamProfile(panel, () => renderFloatingPanel());
   const emuApi = (window as any).emufii;
   const nickInput = panel.querySelector<HTMLInputElement>('#inlineNickInput');
 

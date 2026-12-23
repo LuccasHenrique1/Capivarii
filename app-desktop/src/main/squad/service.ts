@@ -1,14 +1,22 @@
 // The squad in the running app: the engine (engine.ts) wired to the network, the library, the emulators and the
 // window. The renderer sees SquadView and sends SquadAction; both are defined in shared/squadView.ts.
 import { randomBytes } from 'node:crypto';
+import path from 'node:path';
 import type { RomItem } from '../library/scanner.js';
 import type { Storage } from '../library/storage.js';
 import type { OnlineService } from '../online/service.js';
 import { EmulatorManager } from '../emulators/manager.js';
 import { EmulatorDownloader } from '../emulators/downloader.js';
-import { capabilityOf, codeOf, gameKey, type PlayerCorrection } from '../../shared/players.js';
-import { checkGame, memberOf, sameGame, type CopyReport, type EmulatorState, type Round, type SquadGame } from '../../shared/squad.js';
-import type { ExitAsk, RoundScreen, SquadView } from '../../shared/squadView.js';
+import { cemuArgs } from '../emulators/cemuConfig.js';
+import { WindowsSteam } from '../steam/client.js';
+import { FakeSteam, FakeTool } from '../steam/fakeSteam.js';
+import { HostStream } from '../steam/hostStream.js';
+import { SteamMode } from '../steam/mode.js';
+import { DownloadedTool } from '../steam/remotePlay.js';
+import type { SteamGame } from '../steam/shortcuts.js';
+import { capabilityOf, codeOf, gameKey, playsOnHost, type PlayerCorrection } from '../../shared/players.js';
+import { checkGame, memberOf, sameGame, SQUAD_PROTO, type CopyReport, type EmulatorState, type Round, type SquadGame } from '../../shared/squad.js';
+import type { ExitAsk, RoundScreen, SquadView, SteamSetup } from '../../shared/squadView.js';
 import { cleanAvatar } from '../online/guard.js';
 import { SquadEngine, type Reply } from './engine.js';
 
@@ -34,7 +42,10 @@ export class SquadService {
   private screen: RoundScreen | null = null;
   private ask: { data: ExitAsk; answer: (ok: boolean) => void } | null = null;
   private told = new Set<string>();
-  private leavingGame = false;
+  private leavingGame: Promise<boolean> | null = null;
+  private setup: { round: string; data: SteamSetup; answer: ((ok: boolean) => void) | null } | null = null;
+  /** The invitations of the game on this PC's screen. */
+  private stream: { round: string; host: HostStream | null } | null = null;
 
   constructor(private readonly deps: SquadServiceDeps) {
     const { online } = deps;
@@ -53,9 +64,12 @@ export class SquadService {
       guestOf: (id) => online.isGuestOf(id),
       push: (id, msg) => online.net?.push(id, msg) ?? false,
       post: (id, msg) => online.net?.post(id, msg) ?? Promise.resolve({ ok: false, code: 'unreachable' }),
-      copies: (games) => Object.fromEntries(games.map((g) => [g.key, this.copyOf(g)])),
+      copies: (games) => Object.fromEntries(games.flatMap((g) => (this.copyOf(g) ? [[g.key, this.copyOf(g)!]] : []))),
       prepare: (game) => void this.download(game.console),
-      open: (round, asHost) => this.open(round, asHost),
+      setup: (round) => this.setupSteam(round),
+      stream: (round) => this.follow(round),
+      steamId: () => deps.storage.getConfig().profile.steam?.id || null,
+      open: (round, asHost) => (playsOnHost(round.game.console) ? this.openThroughSteam(round) : this.open(round, asHost)),
       close: () => this.exitGame().then(() => undefined),
       label: (game, correction, by) => deps.receiveLabel(game, correction as PlayerCorrection, by),
       changed: () => this.changed(),
@@ -83,7 +97,7 @@ export class SquadService {
   view(): SquadView {
     const { online } = this.deps;
     const s = this.engine.mine;
-    const active = EmulatorManager.active || this.fakeGame;
+    const active = this.playing;
     const faces: Record<string, string> = { ...this.engine.faces };
     for (const m of s?.members || []) {
       const face = online.friendBySquadId(m.id)?.presence?.avatar;
@@ -100,12 +114,15 @@ export class SquadService {
       screen: this.screen,
       playing: active ? { title: active.title, console: active.console, save: capabilityOf(active.console).save } : null,
       ask: this.ask?.data || null,
+      steamSetup: this.setup?.data || null,
     };
   }
 
   private changed() {
     const round = this.engine.mine?.round;
     if (!round || round.id !== this.screen?.round) this.screen = null;
+    // Someone canceled while this PC was asking.
+    if (this.setup && round?.id !== this.setup.round) this.answerSetup(false);
     for (const i of this.engine.invites) {
       const key = `${i.squad}:${i.at}`;
       if (this.told.has(key)) continue;
@@ -146,10 +163,120 @@ export class SquadService {
     return { state: 'missing', percent: 0 };
   }
 
-  private copyOf(game: SquadGame): CopyReport {
+  /** null: this PC does not know yet. */
+  private copyOf(game: SquadGame): CopyReport | null {
     const rom = this.find(game);
     const { state, percent } = this.emulatorState(game.console);
-    return { have: !!rom, code: rom ? codeOf(rom) : null, revision: rom?.revision ?? null, emulator: state, percent };
+    const needsSteam = !!rom && playsOnHost(game.console);
+    const steam = needsSteam ? this.steam.state(this.steamGame(rom)) : null;
+    if (needsSteam && !steam) return null;
+    return { have: !!rom, code: rom ? codeOf(rom) : null, revision: rom?.revision ?? null, emulator: state, percent, steam };
+  }
+
+  // ------------------------------------------------------------------ Modo Steam: the game on the host's screen
+
+  private steamMode: SteamMode | null = null;
+  private get steam(): SteamMode {
+    if (this.steamMode) return this.steamMode;
+    const deps = {
+      games: () => this.deps.library().filter((r) => playsOnHost(r.console) && r.players?.label !== 'solo').flatMap((r) => this.steamGame(r) || []),
+      changed: () => this.engine.report(),
+    };
+    if (__CAPIVARII_DEV__ && this.deps.online.testNet) {
+      const dir = process.env.CAPIVARII_FAKE_STEAM || null;
+      return (this.steamMode = new SteamMode(new FakeSteam(dir), new FakeTool(dir || '', process.env.CAPIVARII_FAKE_RPW || ''), deps));
+    }
+    return (this.steamMode = new SteamMode(new WindowsSteam(), new DownloadedTool(path.join(EmulatorDownloader.getBaseDir(), '..', 'tools')), deps));
+  }
+
+  steamAccounts() {
+    return this.steam.accounts();
+  }
+
+  private steamGame(rom: RomItem): SteamGame | null {
+    const exe = this.deps.online.testNet ? 'C:\\Cemu\\Cemu.exe' : EmulatorManager.detectCemu(this.deps.storage.getConfig().settings.customEmulatorPaths.WiiU).executablePath;
+    const { key, title } = this.gameOf(rom);
+    return exe ? { key, title, exe, args: cemuArgs(rom.filePath) } : null;
+  }
+
+  private async setupSteam(round: Round): Promise<{ ok: true } | { ok: false; code: string }> {
+    const rom = this.find(round.game);
+    const game = rom && this.steamGame(rom);
+    if (!game) return { ok: false, code: 'rom-missing' };
+    const needs = await this.steam.needs(game);
+    const show = (stage: SteamSetup['stage'], answer: ((ok: boolean) => void) | null = null) => {
+      this.setup = { round: round.id, data: { title: round.game.title, needs, stage }, answer };
+      this.changed();
+    };
+    try {
+      // Downloading a program and changing Steam's library are the person's to decide. Starting Steam is not news.
+      if (needs.tool || needs.shortcuts) {
+        this.deps.window.front();
+        if (!(await new Promise<boolean>((answer) => show(null, answer)))) return { ok: false, code: 'canceled' };
+      }
+      return await this.steam.prepare(game, (stage) => show(stage));
+    } finally {
+      this.setup = null;
+      this.changed();
+    }
+  }
+
+  private answerSetup(ok: boolean) {
+    const answer = this.setup?.answer;
+    if (this.setup) this.setup.answer = null;
+    answer?.(ok);
+  }
+
+  private async openThroughSteam(round: Round): Promise<{ ok: true; room: { id: string; port: number } } | { ok: false; code: string }> {
+    const rom = this.find(round.game);
+    const game = rom && this.steamGame(rom);
+    if (!rom || !game) return { ok: false, code: 'rom-missing' };
+    if (EmulatorManager.active) {
+      const own = EmulatorManager.active;
+      await this.exitGame();
+      if (EmulatorManager.active === own) return { ok: false, code: 'busy' };
+    }
+    this.screen = { round: round.id, host: true, stage: 'opening', steps: [] };
+    this.changed();
+    const what = { title: round.game.title, console: round.game.console };
+    if (this.deps.online.testNet) {
+      this.steam.open(game);
+      this.fakeGame = what;
+    } else {
+      EmulatorManager.configureCemu(game.exe);
+      if (!(await EmulatorManager.openThrough({ ...what, exe: game.exe, romPath: rom.filePath }, () => this.steam.open(game)))) return { ok: false, code: 'steam-open' };
+      this.deps.storage.recordPlayed(rom.filePath);
+    }
+    this.deps.online.setActivity('playing', { ...what, titleId: round.game.titleId });
+    this.screen = { round: round.id, host: true, stage: 'open', steps: [] };
+    this.changed();
+    return { ok: true, room: { id: randomBytes(6).toString('hex'), port: 0 } };
+  }
+
+  /** The round goes on with the game on this PC's screen. */
+  private follow(round: Round) {
+    if (this.stream?.round === round.id) return this.stream.host?.sync(round);
+    if (!EmulatorManager.active && !this.fakeGame) return;
+    this.stream = {
+      round: round.id,
+      host: new HostStream(round, {
+        command: this.steam.tool.command(),
+        me: this.id,
+        steamId: (id) => this.engine.mine?.reports[id]?.steamId || null,
+        update: (stream) => void this.engine.command({ type: 'stream', round: round.id, stream }),
+        trouble: (code) => {
+          console.warn('Remote Play:', code);
+          if (this.screen?.round === round.id) this.screen = { ...this.screen, code };
+          this.changed();
+        },
+      }),
+    };
+  }
+
+  private async endStream() {
+    const host = this.stream?.host;
+    if (this.stream) this.stream.host = null;
+    await host?.end();
   }
 
   private async download(console: string) {
@@ -172,6 +299,9 @@ export class SquadService {
   // ------------------------------------------------------------------ opening and closing
 
   private fakeGame: { title: string; console: string } | null = null;
+  private get playing() {
+    return EmulatorManager.active || this.fakeGame;
+  }
 
   private async open(round: Round, asHost: boolean): Promise<{ ok: true; room: { id: string; port: number } } | { ok: false; code: string }> {
     const { online } = this.deps;
@@ -224,6 +354,7 @@ export class SquadService {
 
   gameClosed() {
     this.fakeGame = null;
+    void this.endStream();
     this.answerAsk(true); // it is closed: nothing left to save
     this.screen = null;
     this.engine.gameClosed();
@@ -234,38 +365,40 @@ export class SquadService {
    * Save, then close the game on this PC. Where the emulator cannot save by itself, or the save did not show up, the
    * person is asked to save in the game first; "Voltar ao jogo" keeps it open.
    */
-  async exitGame(): Promise<boolean> {
-    if (this.leavingGame) return false;
-    this.leavingGame = true;
-    try {
-      const game = EmulatorManager.active;
-      const what = game || this.fakeGame;
-      if (!what) return true;
-      const canSave = capabilityOf(what.console).save === 'state';
-      let saved = false;
-      if (canSave && game) {
-        this.deps.window.back();
-        saved = await EmulatorManager.saveActiveGame();
-      } else if (canSave) saved = true;
-      if (!saved && EmulatorManager.active === game) {
-        this.deps.window.front();
-        const ok = await this.askSave({ title: what.title, console: what.console, emulator: capabilityOf(what.console).emulator || 'emulador', why: canSave ? 'failed' : 'no-state' });
-        if (!ok) {
-          this.deps.window.back();
-          return false;
-        }
-      }
-      if (game) await EmulatorManager.closeActiveGame();
-      else {
-        this.deps.online.setActivity('menu', null);
-        this.gameClosed();
-      }
-      this.deps.window.front();
-      return true;
-    } finally {
-      this.leavingGame = false;
+  exitGame(): Promise<boolean> {
+    return (this.leavingGame ??= this.leaveGame().finally(() => {
+      this.leavingGame = null;
       this.changed();
+    }));
+  }
+
+  private async leaveGame(): Promise<boolean> {
+    const game = EmulatorManager.active;
+    const what = game || this.fakeGame;
+    if (!what) return true;
+    const canSave = capabilityOf(what.console).save === 'state';
+    let saved = false;
+    if (canSave && game) {
+      this.deps.window.back();
+      saved = await EmulatorManager.saveActiveGame();
+    } else if (canSave) saved = true;
+    if (!saved && EmulatorManager.active === game) {
+      this.deps.window.front();
+      const ok = await this.askSave({ title: what.title, console: what.console, emulator: capabilityOf(what.console).emulator || 'emulador', why: canSave ? 'failed' : 'no-state' });
+      if (!ok) {
+        this.deps.window.back();
+        return false;
+      }
     }
+    // First the guests stop seeing this screen, then the game closes.
+    await this.endStream();
+    if (game) await EmulatorManager.closeActiveGame();
+    else {
+      this.deps.online.setActivity('menu', null);
+      this.gameClosed();
+    }
+    this.deps.window.front();
+    return true;
   }
 
   private askSave(data: ExitAsk): Promise<boolean> {
@@ -291,7 +424,7 @@ export class SquadService {
       case 'invite': {
         const f = this.deps.online.friends().find((x) => x.id === a.friend);
         if (!f?.presence) return { ok: false, code: 'offline' };
-        if (!f.presence.id) return { ok: false, code: 'old-version' };
+        if (!f.presence.id || f.presence.proto !== SQUAD_PROTO) return { ok: false, code: (f.presence.proto || 0) > SQUAD_PROTO ? 'new-version' : 'old-version' };
         return e.invite(f.presence.id, f.presence.name);
       }
       case 'accept':
@@ -335,7 +468,11 @@ export class SquadService {
         return e.command({ type: 'dismiss-problem' });
       case 'exit-all':
         return e.command({ type: 'exit-all' });
+      case 'steam-setup':
+        this.answerSetup(a.ok === true);
+        return { ok: true };
       case 'exit-alone':
+        if (e.mine?.round && playsOnHost(e.mine.round.game.console) && e.mine.round.host !== this.id && !this.playing) return e.command({ type: 'out', round: e.mine.round.id });
         return (await this.exitGame()) ? { ok: true } : { ok: false, code: 'kept' };
       case 'back-to-game':
         this.deps.window.back();

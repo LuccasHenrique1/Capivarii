@@ -28,6 +28,8 @@ const solo = { label: 'solo', max: 1, squad: false, source: null, by: null };
 const MK8 = game('Switch', 'Mario Kart 8 Deluxe', '0100152000022000');
 const MKW = game('Wii', 'Mario Kart Wii', 'RMCE01');
 const SLY = game('PS2', 'Sly Cooper and the Thievius Raccoonus', 'SCUS-97198');
+const MK8U = game('WiiU', 'Mario Kart 8', 'AMKE01');
+const stream4 = { label: 'stream', max: 4, squad: true, source: null, by: null };
 const DSK = game('DS', 'Mario Kart DS', 'AMCE');
 
 class World {
@@ -50,7 +52,7 @@ class World {
   }
   add(name, library = [MK8, MKW, DSK], over = {}) {
     const world = this;
-    const app = { name, library, emulator: 'ready', prepared: [], opened: [], closed: 0, labels: [], ...over };
+    const app = { name, library, emulator: 'ready', prepared: [], opened: [], closed: 0, labels: [], steam: 'none', steamId: null, setups: 0, streams: 0, ...over };
     // Everything goes through JSON and the parsers, as it does on the network.
     const wire = (parse, msg) => parse(JSON.parse(JSON.stringify({ v: m.SQUAD_PROTO, ...msg })));
     app.engine = new m.SquadEngine({
@@ -74,10 +76,13 @@ class World {
       },
       copies: (games) => Object.fromEntries(games.map((g) => {
         const mine = app.library.find((x) => m.sameGame(x, g));
-        return [g.key, { have: !!mine, code: mine?.titleId ?? null, revision: null, emulator: app.emulator, percent: app.emulator === 'downloading' ? 64 : 0 }];
+        return [g.key, { have: !!mine, code: mine?.titleId ?? null, revision: null, emulator: app.emulator, percent: app.emulator === 'downloading' ? 64 : 0, steam: mine && g.console === 'WiiU' ? app.steam : null }];
       })),
       prepare: () => { app.prepared.push(1); app.emulator = 'downloading'; },
       open: async (round, asHost) => { app.opened.push(asHost ? 'host' : 'join'); return app.openFails ? { ok: false, code: 'eden-open' } : { ok: true, room: { id: 'room000001', port: 24872 } }; },
+      setup: async () => { app.setups++; if (app.setupCode) return { ok: false, code: app.setupCode }; app.steam = 'ready'; return { ok: true }; },
+      stream: () => { app.streams++; },
+      steamId: () => app.steamId,
       close: async () => { app.closed++; },
       label: (g, c, by) => app.labels.push({ g, c, by }),
       changed: () => {},
@@ -370,6 +375,89 @@ const ALL = ['lucas', 'heitor', 'carol', 'gui'];
   await w.pass(2);
   await lucas.command({ type: 'countdown-start', key: MKW.key, without: [] });
   check('more people than the game takes', lucas.mine.problem?.kind === 'too-many' && lucas.mine.problem.max === 2);
+}
+
+// ------------------------------------------------------------------ Wii U: everyone on the host's screen
+const wiiu = async (over) => {
+  const w = await full();
+  for (const n of ALL) Object.assign(w.apps[n], { library: [], emulator: 'missing', ...over[n] });
+  const e = Object.fromEntries(ALL.map((n) => [n, w.apps[n].engine]));
+  const by = ALL.find((n) => over[n]?.library?.length);
+  await e[by].command({ type: 'suggest', game: MK8U, players: stream4 });
+  await w.pass(2);
+  return { w, e, look: () => m.checkGame(e.gui.mine, MK8U, stream4), open: (without = []) => e.lucas.command({ type: 'countdown-start', key: MK8U.key, without }) };
+};
+{
+  const { w, e, look, open } = await wiiu({ heitor: { library: [MK8U], emulator: 'ready', steam: 'ready' } });
+  const c = look();
+  check('Wii U: only the host needs the game and Cemu', c.host === NAMES.heitor && !c.missing.length && !c.emulator.length && !c.guests.length && !c.groups.length && !c.steam.length);
+  check('four at most', c.max === 4);
+  await open();
+  await w.pass(7);
+  check('only the host opens the game', w.apps.heitor.opened.join() === 'host' && ['lucas', 'carol', 'gui'].every((n) => !w.apps[n].opened.length && !w.apps[n].prepared.length));
+  check('the others are waiting for an invitation', e.gui.mine.round.phase === 'playing' && e.gui.mine.round.stream.stage === 'inviting' && w.apps.heitor.streams > 0 && !w.apps.gui.streams);
+  const link = 'https://s.team/remoteplay/connect/1';
+  const news = { stage: 'ready', links: { [NAMES.gui]: link, [NAMES.carol]: 'https://evil.example/x' }, sent: [NAMES.lucas], joined: [NAMES.lucas], others: 0 };
+  check('only the host says who came in', !(await e.gui.command({ type: 'stream', round: e.gui.mine.round.id, stream: news })).ok);
+  await e.heitor.command({ type: 'stream', round: e.heitor.mine.round.id, stream: news });
+  await w.flush();
+  check('the link reaches the guest, and only a link of Steam does', e.gui.mine.round.stream.links[NAMES.gui] === link && !e.gui.mine.round.stream.links[NAMES.carol] && e.carol.mine.round.stream.joined.join() === NAMES.lucas);
+  await e.gui.command({ type: 'out', round: e.gui.mine.round.id });
+  await w.pass(1);
+  check('"Sair sozinho" takes only that person out', e.heitor.mine.round.phase === 'playing' && e.heitor.mine.round.out.join() === NAMES.gui && !w.apps.heitor.closed);
+  await e.lucas.command({ type: 'exit-all' });
+  await w.pass(2);
+  check('"Sair com todos" closes the game on the host only', w.apps.heitor.closed === 1 && ['lucas', 'carol', 'gui'].every((n) => !w.apps[n].closed) && ALL.every((n) => e[n].mine.round === null && e[n].mine.members.length === 4));
+}
+{
+  const { w, e, open } = await wiiu({ heitor: { library: [MK8U], emulator: 'ready', steam: 'ready' } });
+  await open();
+  await w.pass(7);
+  e.heitor.gameClosed();
+  await w.pass(1);
+  check('the host closed the game: it is over for everyone', ALL.every((n) => e[n].mine.round === null));
+}
+{
+  const { w, e, open } = await wiiu({ heitor: { library: [MK8U], emulator: 'ready', steam: 'ready' } });
+  await open();
+  await w.pass(7);
+  w.cut.add('heitor');
+  await w.pass(22);
+  check('the host vanished: nobody is left watching nothing', e.gui.mine.round === null && e.gui.mine.members.length === 3);
+}
+{
+  const { w, e, look, open } = await wiiu({ heitor: { library: [MK8U], emulator: 'ready', steam: 'none' } });
+  check('the host has no Steam: known before the vote ends', look().host === null && look().steam.join() === NAMES.heitor);
+  await open();
+  check('and it does not open', e.lucas.mine.problem?.kind === 'steam' && e.lucas.mine.problem.who.join() === NAMES.heitor && !e.lucas.mine.round);
+  Object.assign(w.apps.carol, { library: [MK8U], emulator: 'ready', steam: 'setup' });
+  await w.pass(2);
+  check('another member with Steam hosts instead', look().host === NAMES.carol && !look().steam.length);
+}
+{
+  const { e, look, open } = await wiiu({ gui: { library: [MK8U], emulator: 'ready', steam: 'ready' } });
+  check('a guest never hosts, not even with the game and Steam', look().host === null && !look().steam.length);
+  await open();
+  check('and everyone hears why', e.lucas.mine.problem?.kind === 'no-host');
+}
+{
+  const { w, e, open } = await wiiu({ heitor: { library: [MK8U], emulator: 'missing', steam: 'setup' } });
+  await open();
+  await w.pass(3);
+  check('first Cemu, and only on the host', w.apps.heitor.prepared.length === 1 && !w.apps.heitor.setups && !w.apps.gui.prepared.length && e.gui.mine.round.phase === 'waiting');
+  w.apps.heitor.emulator = 'ready';
+  await w.pass(3);
+  check('then Steam, once, and the countdown starts', w.apps.heitor.setups === 1 && e.gui.mine.round.phase === 'countdown');
+}
+for (const [code, kind] of [['canceled', 'canceled'], ['steam-login', 'launch']]) {
+  const { w, e, open } = await wiiu({ heitor: { library: [MK8U], emulator: 'ready', steam: 'setup', setupCode: code } });
+  await open();
+  await w.pass(3);
+  check(`Steam was not prepared (${code}): nobody waits`, e.gui.mine.round === null && e.gui.mine.problem?.kind === kind && !w.apps.heitor.opened.length);
+}
+{
+  const { e } = await wiiu({ lucas: { library: [MK8U], emulator: 'ready', steam: 'ready' }, gui: { steamId: '76561190000000011' }, carol: { steamId: 'hello' } });
+  check('a linked Steam account reaches the host, nonsense does not', e.lucas.mine.reports[NAMES.gui].steamId === '76561190000000011' && e.lucas.mine.reports[NAMES.carol].steamId === null);
 }
 
 // ------------------------------------------------------------------ versions

@@ -5,7 +5,8 @@
 // Everything here came from another PC: it is rebuilt field by field, never passed on as it arrived.
 import { cleanAvatar, cleanText, parsePresence } from '../online/guard.js';
 import { cleanCorrection, PLAYER_LABELS, type PlayersInfo } from '../../shared/players.js';
-import { SQUAD_LIMIT, SQUAD_PROTO, type CopyReport, type EmulatorState, type MemberReport, type Problem, type ProblemKind, type Round, type RoundPhase, type SquadCommand, type SquadGame, type SquadState } from '../../shared/squad.js';
+import { SQUAD_LIMIT, SQUAD_PROTO, type CopyReport, type EmulatorState, type MemberReport, type Problem, type ProblemKind, type Round, type RoundPhase, type SquadCommand, type SquadGame, type SquadState, type SteamState, type StreamState } from '../../shared/squad.js';
+import { isInviteLink, isSteamId } from '../../shared/steam.js';
 import type { PresenceDoc } from '../../shared/onlineTypes.js';
 
 export const STREAM_PATH = '/capivarii/v2/stream';
@@ -41,8 +42,9 @@ export type Up =
 
 const CONSOLES = new Set(['Switch', '3DS', 'GameCube', 'Wii', 'PSP', 'PS2', 'DS', 'GBA', 'WiiU']);
 const PHASES: RoundPhase[] = ['waiting', 'countdown', 'launching', 'playing', 'closing'];
-const KINDS: ProblemKind[] = ['missing', 'version', 'emulator', 'guests', 'too-many', 'no-host', 'solo', 'launch', 'canceled'];
+const KINDS: ProblemKind[] = ['missing', 'steam', 'version', 'emulator', 'guests', 'too-many', 'no-host', 'solo', 'launch', 'canceled'];
 const EMU: EmulatorState[] = ['ready', 'missing', 'downloading', 'failed'];
+const STEAM: SteamState[] = ['none', 'setup', 'ready'];
 
 export const isId = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{8,32}$/.test(v);
 const ids = (v: unknown, max = SQUAD_LIMIT): string[] => (Array.isArray(v) ? [...new Set(v.filter(isId))].slice(0, max) : []);
@@ -68,7 +70,16 @@ function cleanCopy(v: any): CopyReport {
     revision: int(v?.revision, 0, 255),
     emulator: EMU.includes(v?.emulator) ? v.emulator : 'missing',
     percent: int(v?.percent, 0, 100) ?? 0,
+    steam: STEAM.includes(v?.steam) ? v.steam : null,
   };
+}
+
+function cleanStream(v: any): StreamState | null {
+  if (!v || typeof v !== 'object' || !['inviting', 'ready', 'manual'].includes(v.stage)) return null;
+  const links: Record<string, string> = {};
+  // The only links that travel here are Steam's own invitations.
+  if (v.links && typeof v.links === 'object') for (const [id, link] of Object.entries(v.links).slice(0, SQUAD_LIMIT)) if (isId(id) && isInviteLink(link)) links[id] = link;
+  return { stage: v.stage, links, sent: ids(v.sent), joined: ids(v.joined), others: int(v.others, 0, 16) ?? 0 };
 }
 
 export function cleanReport(v: any): MemberReport {
@@ -76,7 +87,7 @@ export function cleanReport(v: any): MemberReport {
   if (v?.games && typeof v.games === 'object') {
     for (const [k, copy] of Object.entries(v.games).slice(0, 16)) if (k.length <= 120 && k !== '__proto__') games[k] = cleanCopy(copy);
   }
-  return { reach: ids(v?.reach, 32), games };
+  return { reach: ids(v?.reach, 32), games, steamId: isSteamId(v?.steamId) ? v.steamId : null };
 }
 
 export function parseCommand(v: any): SquadCommand | null {
@@ -121,6 +132,10 @@ export function parseCommand(v: any): SquadCommand | null {
       return isId(v.round) ? { type: 'launch-failed', round: v.round, detail: cleanText(v.detail, 60) } : null;
     case 'out':
       return isId(v.round) ? { type: 'out', round: v.round } : null;
+    case 'stream': {
+      const stream = cleanStream(v.stream);
+      return isId(v.round) && stream ? { type: 'stream', round: v.round, stream } : null;
+    }
     case 'game-check':
       return { type: 'game-check', report: cleanReport(v.report) };
     case 'label-correction': {
@@ -140,6 +155,7 @@ function cleanRound(v: any): Round | null {
   return {
     id: v.id, phase: v.phase, game, by: v.by, without: ids(v.without), host: v.host, players: ids(v.players),
     left: int(v.left, 0, 10) ?? 0, room: isId(v.room?.id) && port !== null ? { id: v.room.id, port } : null, out: ids(v.out),
+    stream: cleanStream(v.stream),
   };
 }
 

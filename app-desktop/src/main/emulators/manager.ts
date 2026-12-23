@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { app } from 'electron';
 import { EmulatorDownloader } from './downloader.js';
 import { addPcsx2Gamepad, pcsx2WindowsDataDir, saveOnClose } from './pcsx2Config.js';
@@ -98,6 +99,58 @@ export class EmulatorManager {
       // The 'exit' event finds another child (or none) and stays quiet, so say it here.
       if (!quiet) this.onExitCallback?.();
     }
+  }
+
+  /** Process ids of a program, by its file name. */
+  private static running(exe: string): Promise<number[]> {
+    const tasklist = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tasklist.exe');
+    return new Promise((resolve) =>
+      execFile(tasklist, ['/FI', `IMAGENAME eq ${path.basename(exe)}`, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 8000 }, (err, out) =>
+        resolve(err ? [] : [...String(out).matchAll(/^"[^"]+","(\d+)"/gm)].map((m) => Number(m[1])))
+      )
+    );
+  }
+
+  /**
+   * A game that another program (Steam) opens: `open` asks for it, and the emulator that shows up is followed like one
+   * started here. false: nothing showed up.
+   */
+  static async openThrough(game: Omit<ActiveGame, 'pid'>, open: () => void, waitMs = 90_000): Promise<boolean> {
+    const before = new Set(await this.running(game.exe));
+    open();
+    const until = Date.now() + waitMs;
+    let pid = 0;
+    while (!pid) {
+      if (Date.now() > until) return false;
+      await new Promise((r) => setTimeout(r, 700));
+      pid = (await this.running(game.exe)).find((p) => !before.has(p)) || 0;
+    }
+    const child = Object.assign(new EventEmitter(), {
+      pid,
+      killed: false,
+      kill() {
+        try {
+          process.kill(pid);
+        } catch {}
+      },
+    });
+    this.activeChild = child;
+    this.active = { ...game, pid };
+    this.onStart?.();
+    const timer = setInterval(() => {
+      try {
+        process.kill(pid, 0);
+      } catch (err: any) {
+        if (err?.code === 'EPERM') return; // it is there, only not ours to touch
+        clearInterval(timer);
+        child.emit('exit');
+        if (this.activeChild !== child) return;
+        this.activeChild = null;
+        this.active = null;
+        this.onExitCallback?.();
+      }
+    }, 700);
+    return true;
   }
 
   private static findBinary(candidates: string[]): string | null {

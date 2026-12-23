@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { app } from 'electron';
 import { generateFriendCode, isValidFriendCode, normalizeFriendCode } from '../profile/friendCode.js';
 import { DEFAULT_SFX_VOLUME } from '../../shared/defaults.js';
+import { isSteamId, type SteamAccount } from '../../shared/steam.js';
 import { WireGuardManager, WgKeys } from '../network/wireguard.js';
 
 export interface FriendRequestItem {
@@ -29,6 +30,8 @@ export interface AppConfig {
     name: string;
     avatarDataUrl?: string | null;
     ownerKey?: string;
+    /** The person's Steam account, for the squad's host to invite (Modo Steam). Only the squad gets the number. */
+    steam?: SteamAccount | null;
   };
   wgKeys: WgKeys;
   settings: {
@@ -70,6 +73,10 @@ export interface AppConfig {
     /** romId -> last time it was launched (ms). The Home's "played last" row. */
     playHistory?: Record<string, number>;
   };
+}
+
+export function cleanSteam(v: any): SteamAccount | null {
+  return v && typeof v === 'object' && isSteamId(v.id) ? { id: v.id, name: typeof v.name === 'string' ? v.name.slice(0, 64) : '' } : null;
 }
 
 /** Keeps the newest 60 well-formed entries of the play history. */
@@ -146,6 +153,7 @@ export class Storage {
       name: loaded.profile?.name || 'Jogador',
       avatarDataUrl: loaded.profile?.avatarDataUrl || null,
       ownerKey,
+      steam: cleanSteam(loaded.profile?.steam),
     };
 
     // Default WireGuard keys

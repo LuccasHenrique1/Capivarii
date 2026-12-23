@@ -138,6 +138,7 @@ export function parsePresence(raw: unknown): PresenceDoc | null {
     game: cleanGame(v.game),
     room: cleanRoom(v.room),
     id: squadId(v.id),
+    proto: Number.isInteger(v.proto) && v.proto > 0 && v.proto < 1000 ? v.proto : null,
     squad:
       squadId(v.squad?.id) && squadId(v.squad.authority)
         ? { id: v.squad.id, authority: v.squad.authority, leader: cleanText(v.squad.leader, 32), leads: v.squad.leads === true, count: Math.max(1, Math.min(8, Math.floor(Number(v.squad.count)) || 1)) }

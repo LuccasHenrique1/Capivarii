@@ -10,7 +10,8 @@
 //
 // Each app gets its own data folder, APPDATA, user folder, debugging port and network address (127.0.47.x), all under
 // app-desktop/.duo. Your library, settings and Tailscale are never touched. The games are empty files with a real
-// header, so the emulator is not started: the squad does everything up to that point.
+// header, so the emulator is not started: the squad does everything up to that point. Steam is a pretend one too, so
+// the Wii U flow (Modo Steam) runs to the end without touching the Steam of this PC.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,10 +54,16 @@ people.filter((p) => !p.includes('-')).forEach((person, i) => {
   const data = path.join(dir, 'data');
   const games = path.join(dir, 'games');
   for (const d of [data, path.join(home, 'Documents'), path.join(home, 'Downloads'), path.join(home, 'AppData', 'Roaming'), path.join(home, 'AppData', 'Local')]) fs.mkdirSync(d, { recursive: true });
-  if (!flag('no-games')) makeGames(games, name === 'carol' ? 'carol' : 'lucas');
+  if (!flag('no-games')) makeGames(games, ['carol', 'gui'].includes(name) ? name : 'lucas');
   const config = path.join(data, 'config.json');
   if (!fs.existsSync(config)) {
     fs.writeFileSync(config, JSON.stringify({ profile: { name: name[0].toUpperCase() + name.slice(1) }, settings: { romDirectories: [games], autoDownloadUpdates: false, onlineFirewallNoticeSeen: !person.includes('+') } }));
+  }
+  // A pretend Steam (src/main/steam/fakeSteam.ts); Carol has none. --rpw="…" changes what the invitations do (fake-rpw.cjs).
+  const steam = path.join(dir, 'steam');
+  if (name !== 'carol') {
+    fs.mkdirSync(path.join(steam, 'config'), { recursive: true });
+    fs.writeFileSync(path.join(steam, 'config', 'loginusers.vdf'), `"users"\n{\n\t"7656119000000010${i}"\n\t{\n\t\t"PersonaName"\t\t"${name}_steam"\n\t}\n}\n`);
   }
   const port = 9470 + i;
   const child = spawn(exe, [`--remote-debugging-port=${port}`, ...(flag('mute') ? ['--mute-audio'] : [])], {
@@ -70,6 +77,9 @@ people.filter((p) => !p.includes('-')).forEach((person, i) => {
       CAPIVARII_USER_DATA: data,
       // This app first; everyone else after.
       CAPIVARII_TEST_NET: [person, ...people.filter((p) => p !== person)].join(','),
+      ...(name === 'carol' ? {} : { CAPIVARII_FAKE_STEAM: steam }),
+      CAPIVARII_FAKE_RPW: path.join(root, 'scripts', 'fake-rpw.cjs'),
+      FAKE_RPW: value('rpw') ?? 'late join=6000',
       CAPIVARII_TEST_WINDOW: `${left + i * (width + 10)},40,${width},700`,
     },
   });

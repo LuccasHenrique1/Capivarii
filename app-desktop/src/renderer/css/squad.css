@@ -1047,3 +1047,26 @@ body[data-screen='friends'] .app-rail {
     height: 24px;
   }
 }
+
+/* Modo Steam */
+.sq-vmain .sq-note {
+  color: #58b8ef;
+}
+body[data-theme='light'] .sq-vmain .sq-note {
+  color: #1d6fa8;
+}
+.sm-needs,
+.sm-steps {
+  margin: 0;
+  padding: 0 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.sm-needs span {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
