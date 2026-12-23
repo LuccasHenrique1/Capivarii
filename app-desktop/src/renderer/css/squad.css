@@ -1070,3 +1070,13 @@ body[data-theme='light'] .sq-vmain .sq-note {
   font-size: 13px;
   color: var(--ink-secondary);
 }
+.sq-step:has(> .sq-btn) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sq-dialog .cloud-input {
+  flex: none;
+  min-height: 46px;
+}

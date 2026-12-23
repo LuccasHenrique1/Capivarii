@@ -21,7 +21,7 @@ import { makeGames } from './fake-games.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (name) => args.find((a) => a.startsWith(`--${name}`));
-const value = (name) => flag(name)?.split('=')[1];
+const value = (name) => flag(name)?.replace(/^[^=]*=?/, '');
 const base = path.resolve(value('dir') || path.join(root, '.duo'));
 if (flag('clean')) {
   fs.rmSync(base, { recursive: true, force: true });

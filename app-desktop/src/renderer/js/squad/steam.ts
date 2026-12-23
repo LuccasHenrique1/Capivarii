@@ -27,9 +27,9 @@ export const isViewer = (v: SquadView | null) => {
   return !!r && r.host !== v!.me;
 };
 
-function who(r: Round): string {
+function who(r: Round, me = ''): string {
   const s = r.stream;
-  const others = r.players.filter((id) => id !== r.host && !r.out.includes(id));
+  const others = r.players.filter((id) => id !== r.host && id !== me && !r.out.includes(id));
   const inside = others.filter((id) => s?.joined.includes(id));
   const missing = others.filter((id) => !s?.joined.includes(id));
   const parts = [
@@ -51,9 +51,9 @@ export function streamPanel(v: SquadView): string {
   if (r.host !== v.me) {
     const link = s?.links[v.me];
     const joined = s?.joined.includes(v.me);
-    const text = joined ? t('sm_you_in') : link ? t('sm_open_link') : s?.sent.includes(v.me) ? t('sm_in_chat') : s?.stage === 'inviting' || !s ? t('sm_link_soon') : t('sm_by_hand', { name: nameOf(r.host) });
+    const text = joined ? t('sm_you_in') : s?.sent.includes(v.me) ? t(link ? 'sm_in_chat_link' : 'sm_in_chat') : link ? t('sm_open_link') : s?.stage === 'inviting' || !s ? t('sm_link_soon') : t('sm_by_hand', { name: nameOf(r.host) });
     return `<section class="sq-panel now">
-      <div class="sq-head"><div><strong>${esc(joined ? r.game.title : t('sm_enter', { name: nameOf(r.host) }))}</strong><span>${esc(`${r.game.title} · ${who(r)}`)}</span></div>
+      <div class="sq-head"><div><strong>${esc(joined ? r.game.title : t('sm_enter', { name: nameOf(r.host) }))}</strong><span>${esc([joined ? '' : r.game.title, who(r, v.me)].filter(Boolean).join(' · '))}</span></div>
         ${link && !joined ? button('invite', t('sm_open'), 'main') : ''}${button('exit', t('sq_now_exit'), joined || !link ? 'main' : '')}</div>
       ${step(esc(text))}
       ${link && !joined ? step(copyButtons({ key: '', copy: [{ labelKey: 'sm_link', value: link }] })) : ''}</section>`;
