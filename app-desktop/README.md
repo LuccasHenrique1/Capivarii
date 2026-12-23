@@ -20,7 +20,7 @@ Para saber o que o app faz, com imagens, veja o [README principal](../README.md)
 | `src/renderer` | As telas |
 | `src/shared` | Regras usadas nos dois lados, como o estado do squad, os convites e as etiquetas |
 | `scripts` | Build, testes e o modo de teste com várias cópias |
-| `docs` | [Protocolo do squad](docs/protocolo-squad.md), [teste do online](docs/teste-online.md) e [o que foi confirmado na documentação](docs/etapa-5-confirmado.md) |
+| `docs` | [Protocolo do squad](docs/protocolo-squad.md), [teste do online](docs/teste-online.md) e o que foi confirmado na documentação ([etapa 5](docs/etapa-5-confirmado.md), [etapa 6](docs/etapa-6-confirmado.md)) |
 
 Os dados do usuário ficam em `%APPDATA%\Capivarii` e os emuladores baixados em `%LOCALAPPDATA%\Capivarii\emulators`. O app não fala com os servidores do Emufii: o online é direto entre os PCs, pelo Tailscale.
 
@@ -28,6 +28,7 @@ Os dados do usuário ficam em `%APPDATA%\Capivarii` e os emuladores baixados em 
 
 ```powershell
 npm run test:squad
+npm run test:steam
 npm run test:online
 npm run test:network
 npm run test:library

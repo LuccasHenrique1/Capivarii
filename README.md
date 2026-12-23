@@ -67,20 +67,22 @@ Veja quem está online, o que está jogando e chame com um clique. A conexão us
 | GameCube e Wii | Dolphin | ✅ Netplay, até 4 |
 | Nintendo DS | melonDS | ✅ Rede local, até 8 membros, ou anfitrião + 1 convidado |
 | PSP | PPSSPP | ✅ Ad hoc, até 8 membros |
+| Wii U | Cemu | ✅ Na tela do host, pela Steam, até 4 |
 | PlayStation 2 | PCSX2 | Só neste PC |
 | Game Boy Advance | mGBA | Só neste PC |
 
 O limite real é o do jogo. A etiqueta de cada um mostra o número.
 
 > [!NOTE]
-> O squad é novidade da 0.4.0. Ele foi testado com várias cópias do app num PC só, e o teste entre dois PCs ainda está começando. Se algo falhar, [conte o que aconteceu](https://github.com/LuccasHenrique1/Capivarii/issues).
+> O squad chegou na 0.4.0. Ele foi testado com várias cópias do app num PC só, e o teste entre dois PCs ainda está começando. O Wii U pela Steam chegou na 0.5.0 e ainda não passou por um teste com a Steam de verdade. Se algo falhar, [conte o que aconteceu](https://github.com/LuccasHenrique1/Capivarii/issues).
 
 <details>
 <summary><strong>Bom saber antes de marcar com a turma</strong></summary>
 
-- **Cada pessoa precisa da própria cópia do jogo**, na mesma versão.
+- **Cada pessoa precisa da própria cópia do jogo**, na mesma versão. No Wii U, só quem hospeda.
+- **O Wii U usa a Steam de quem hospeda** e um programa livre de terceiros, o [RemotePlayWhatever](https://github.com/Casual-Gamer8001/RemotePlayWhatever). O Capivarii pede antes de baixar. Os amigos entram pela Steam ou pelo app Steam Link.
 - **Ainda falta um clique** dentro do Eden, do Dolphin, do Azahar e do melonDS para conectar. O Início mostra onde, com os campos já preenchidos.
-- **O Eden não tem save state**, e o PPSSPP não salva assim enquanto está conectado. O Capivarii avisa para você salvar no próprio jogo.
+- **O Eden e o Cemu não têm save state**, e o PPSSPP não salva assim enquanto está conectado. O Capivarii avisa para você salvar no próprio jogo.
 - **Convidados não jogam PSP**, porque os PCs precisam falar direto entre si.
 - **O PS2 não tem online** no PCSX2 oficial.
 

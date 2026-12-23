@@ -48,17 +48,19 @@ Before the countdown, it checks that everyone has the same version of the game a
 | GameCube and Wii | Dolphin | ✅ Netplay, up to 4 |
 | Nintendo DS | melonDS | ✅ LAN, up to 8 members, or the host + 1 guest |
 | PSP | PPSSPP | ✅ Ad hoc, up to 8 members |
+| Wii U | Cemu | ✅ On the host's screen, through Steam, up to 4 |
 | PlayStation 2 | PCSX2 | This PC only |
 | Game Boy Advance | mGBA | This PC only |
 
 The real limit is the game's own, and each game's label shows it.
 
 > [!NOTE]
-> The squad is new in 0.4.0. It has been tested with several copies of the app on one PC, and testing between two PCs is only starting. If something fails, [tell us what happened](https://github.com/LuccasHenrique1/Capivarii/issues).
+> The squad arrived in 0.4.0. It has been tested with several copies of the app on one PC, and testing between two PCs is only starting. Wii U through Steam arrived in 0.5.0 and has not been tested with the real Steam yet. If something fails, [tell us what happened](https://github.com/LuccasHenrique1/Capivarii/issues).
 
-- **Everyone needs their own copy of the game**, in the same version.
+- **Everyone needs their own copy of the game**, in the same version. On Wii U, only the host does.
+- **Wii U uses the host's Steam** and a free third-party program, [RemotePlayWhatever](https://github.com/Casual-Gamer8001/RemotePlayWhatever). Capivarii asks before downloading it. Friends come in through Steam or the Steam Link app.
 - **One click is still needed** inside Eden, Dolphin, Azahar and melonDS to connect. Home shows where, with the fields already filled in.
-- **Eden has no save states**, and PPSSPP refuses them while connected. Capivarii reminds you to save in the game.
+- **Eden and Cemu have no save states**, and PPSSPP refuses them while connected. Capivarii reminds you to save in the game.
 - **Guests can't play PSP**, because the PCs have to reach each other directly.
 
 ## 💾 Install
