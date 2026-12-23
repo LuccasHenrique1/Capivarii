@@ -4,6 +4,7 @@ import type { RomItem } from '../../../main/library/scanner.js';
 import { store, type AppState, type LibrarySort } from '../state.js';
 import { sfx } from '../sfx.js';
 import { esc, initials } from '../html.js';
+import { codeOf } from '../../../shared/players.js';
 import { t, gamesLabel, getActiveLanguage } from '../i18n.js';
 import { nav, isEditable, type PadButton } from '../navigation.js';
 import { openContextMenu, openContextMenuAt, type MenuEntry } from '../contextMenu.js';
@@ -49,6 +50,7 @@ const WAVES: Record<string, [string, string]> = {
   Switch: ['#DE5560', '#BC3843'],
   GameCube: ['#7059DC', '#543EBB'],
   Wii: ['#2C9CC4', '#1B7A9D'],
+  WiiU: ['#0E9AA7', '#0A737D'],
   PS2: ['#3C62B4', '#294A92'],
   PSP: ['#4A6A9C', '#34507D'],
 };
@@ -112,7 +114,7 @@ export function openSearch() {
 
 // ------------------------------------------------------------------ what to show
 
-const gameRef = (rom: RomItem) => ({ title: romTitle(rom), console: rom.console, titleId: rom.titleId || rom.productCode || null });
+const gameRef = (rom: RomItem) => ({ title: romTitle(rom), console: rom.console, titleId: codeOf(rom) });
 
 /** Known to play online with the squad: a game nobody has data about does not count. */
 const playsOnline = (rom: RomItem) => !!rom.players?.squad && rom.players.label !== 'unknown';

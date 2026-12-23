@@ -1,6 +1,8 @@
-# Protocolo do squad (v2)
+# Protocolo do squad (v3)
 
 O squad usa o mesmo servidor da presença, na porta `47860`, que só escuta no IP do Tailscale. Código: `src/main/squad/`.
+
+A versão 3 é a da 0.4.0 publicada e já inclui os jogos na tela do host. Os endereços continuam em `/v2/`, mas as mensagens levam `v: 3`, e quem tem outra versão não entra: o app pede para atualizar.
 
 ## Quem abre conexão com quem
 
@@ -36,6 +38,7 @@ Do cliente para o servidor: `presence`, `create` (convidado sem squad chama um m
 | `countdown-start` | Começa a contagem, com ou sem alguém | Líder |
 | `countdown-cancel` | Cancela | Qualquer um |
 | `launch-ready` / `launch-failed` | O anfitrião diz que a sala abriu, ou que falhou | Anfitrião |
+| `stream` | Conta os convites da Steam: links, enviados e quem entrou | Anfitrião, em jogos na tela dele |
 | `out` | Saiu do jogo, continua no squad | Cada um |
 | `exit-all` | Todos salvam e voltam ao Início | Líder |
 | `label-correction` | Manda a etiqueta corrigida para o grupo | Qualquer um |
@@ -46,8 +49,16 @@ Do cliente para o servidor: `presence`, `create` (convidado sem squad chama um m
 
 O **anfitrião** é escolhido pela autoridade: o líder, se for membro; senão, um membro que todos alcançam e que tem o jogo.
 
+### Na tela do host (Wii U)
+
+Só o anfitrião abre o jogo, e só ele precisa ter o jogo, o emulador e a Steam. Ele é sempre um membro. Em `waiting`, o PC dele prepara o emulador e depois a Steam. Os outros passam direto para `playing` e esperam o convite.
+
+- `game-check` diz também se o PC consegue hospedar: `none` (sem Steam), `setup` (falta preparar) ou `ready`.
+- O número da conta da Steam, para quem ligou no Perfil, vai só para o squad.
+- Se o anfitrião fecha o jogo ou cai, a partida acaba para todos.
+
 ## Limites de segurança
 
 - Tudo que chega passa por `parseUp`, `parseDown`, `parseCommand` ou `parseState` (`wire.ts`): campo desconhecido ou grande demais é descartado.
-- Nenhuma mensagem leva caminho de arquivo, link de jogo ou comando para executar. Cada PC abre a **própria** cópia do jogo.
+- Nenhuma mensagem leva caminho de arquivo, link de jogo ou comando para executar. A única exceção é o convite da Steam: só passa um link `https://s.team/`, e ele só abre com um clique. Cada PC abre a **própria** cópia do jogo.
 - Um pedido tem no máximo 96 KB; uma linha, 512 KB.

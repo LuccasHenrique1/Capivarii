@@ -331,11 +331,11 @@ button.sq-text {
   color: var(--sq-warn);
 }
 .pl-ink.cap { color: #55c98a; }
-.pl-ink.wifi { color: #58b8ef; }
+.pl-ink.wifi, .pl-ink.stream { color: #58b8ef; }
 .pl-ink.adhoc { color: #c3b1ff; }
 .pl-ink.parsec { color: #e3a15f; }
 body[data-theme='light'] .pl-ink.cap { color: #1f7d4b; }
-body[data-theme='light'] .pl-ink.wifi { color: #1d6fa8; }
+body[data-theme='light'] .pl-ink.wifi, body[data-theme='light'] .pl-ink.stream { color: #1d6fa8; }
 body[data-theme='light'] .pl-ink.adhoc { color: #6546c9; }
 body[data-theme='light'] .pl-ink.parsec { color: #9a5a17; }
 .sq-x {
@@ -1046,4 +1046,37 @@ body[data-screen='friends'] .app-rail {
     width: 24px;
     height: 24px;
   }
+}
+
+/* Modo Steam */
+.sq-vmain .sq-note {
+  color: #58b8ef;
+}
+body[data-theme='light'] .sq-vmain .sq-note {
+  color: #1d6fa8;
+}
+.sm-needs,
+.sm-steps {
+  margin: 0;
+  padding: 0 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.sm-needs span {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+.sq-step:has(> .sq-btn) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sq-dialog .cloud-input {
+  flex: none;
+  min-height: 46px;
 }

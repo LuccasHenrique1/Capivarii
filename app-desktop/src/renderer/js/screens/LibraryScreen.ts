@@ -12,8 +12,8 @@ import type { RomItem } from '../../../main/library/scanner.js';
 import { openInfo } from '../home/infoSheet.js';
 
 type ConsoleGroup = { console: string; roms: RomItem[] };
-const CONSOLE_ORDER = ['3DS', 'PSP', 'DS', 'GBA', 'Switch', 'GameCube', 'Wii', 'PS2'];
-const CONSOLE_ART = new Set(['ps2', 'ds', 'gba', 'three_ds', 'wii', 'psp', 'switch', 'gamecube']);
+const CONSOLE_ORDER = ['3DS', 'PSP', 'DS', 'GBA', 'Switch', 'GameCube', 'Wii', 'WiiU', 'PS2'];
+const CONSOLE_ART = new Set(['ps2', 'ds', 'gba', 'three_ds', 'wii', 'psp', 'switch', 'gamecube', 'wiiu']);
 
 const ICONS = {
   play: '<path d="M7 4.5v15l12-7.5z"/>',
@@ -34,15 +34,16 @@ export function getConsoleSlug(consoleType: string): string {
     Switch: 'switch',
     GameCube: 'gamecube',
     Wii: 'wii',
+    WiiU: 'wiiu',
     PS2: 'ps2',
   };
   return map[consoleType] || consoleType.toLowerCase();
 }
 
-/** The console's picture in the rail. GBA has Capivarii's own drawing. */
+/** The console's picture in the rail. GBA and Wii U have Capivarii's own drawings. */
 export function consoleArtUrl(consoleType: string, light: boolean): string {
   const slug = getConsoleSlug(consoleType);
-  return `assets/consoles/console_${slug}_${light ? 'light' : 'dark'}.${slug === 'gba' ? 'svg' : 'webp'}`;
+  return `assets/consoles/console_${slug}_${light ? 'light' : 'dark'}.${slug === 'gba' || slug === 'wiiu' ? 'svg' : 'webp'}`;
 }
 
 export function getConsoleFriendlyName(consoleType: string): string {
@@ -53,6 +54,7 @@ export function getConsoleFriendlyName(consoleType: string): string {
     PSP: 'PlayStation Portable',
     PS2: 'PlayStation 2',
     Wii: 'Nintendo Wii',
+    WiiU: 'Nintendo Wii U',
     GameCube: 'Nintendo GameCube',
     Switch: 'Nintendo Switch',
   };

@@ -1,5 +1,14 @@
 {
   "_": "Local wireless / ad hoc player counts written by hand for Capivarii, from what the games and their manuals state. Only games we are sure about. Everything else stays NÃO SABEMOS.",
+  "WiiU": {
+    "Mario Kart 8": 4,
+    "Super Smash Bros. for Wii U": 4,
+    "Splatoon": 2,
+    "Tom Clancy's Splinter Cell: Blacklist": 2,
+    "Xenoblade Chronicles X": 1,
+    "Monster Hunter 3 Ultimate": 1,
+    "Devil's Third": 1
+  },
   "Switch": {
     "Mario Kart 8 Deluxe": 8,
     "Super Smash Bros. Ultimate": 8,

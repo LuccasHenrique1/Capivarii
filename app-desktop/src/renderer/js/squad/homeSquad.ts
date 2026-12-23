@@ -2,7 +2,7 @@
 // a game is open, what is still to click.
 import type { RomItem } from '../../../main/library/scanner.js';
 import { sameGame, topSuggestion, SQUAD_LIMIT, type Suggestion } from '../../../shared/squad.js';
-import { capabilityOf, squadMax } from '../../../shared/players.js';
+import { capabilityOf, codeOf, playsOnHost, squadMax } from '../../../shared/players.js';
 import { esc } from '../html.js';
 import { t } from '../i18n.js';
 import { sfx } from '../sfx.js';
@@ -16,8 +16,8 @@ import { act, getSquad, isLeader, nameOf, namesOf, onSquad, versionText } from '
 import { face, pictureOf } from './parts.js';
 import { openCall, openPeople, openPicker } from './dialogs.js';
 import { openVoted, showExit } from './overlay.js';
+import { openLink, openParsec, streamPanel } from './steam.js';
 
-const codeOf = (r: RomItem) => r.titleId || r.productCode || r.discId || null;
 const localCopy = (g: Suggestion['game']) => store.get().roms.find((r) => sameGame({ console: r.console, title: r.displayName, titleId: codeOf(r) }, g)) || null;
 
 let lastLeader = '';
@@ -51,6 +51,10 @@ function warning(g: Suggestion): string {
   const v = getSquad()!;
   const c = v.checks[g.game.key];
   if (!c || !g.players.squad) return '';
+  if (playsOnHost(g.game.console) && !c.host && !c.waiting.length) {
+    if (c.steam.includes(v.me)) return t('sm_warn_me');
+    return c.steam.length ? t(c.steam.length > 1 ? 'sm_warn_n' : 'sm_warn', { names: namesOf(c.steam) }) : t('sm_warn_nohost');
+  }
   if (c.missing.includes(v.me)) return t('sq_warn_missing_me');
   if (c.missing.length) return t(c.missing.length > 1 ? 'sq_warn_missing_n' : 'sq_warn_missing', { names: namesOf(c.missing) });
   const odd = c.groups.slice(1);
@@ -60,8 +64,18 @@ function warning(g: Suggestion): string {
   return '';
 }
 
+/** Not a problem: how this person is going to play it. */
+function screenNote(g: Suggestion): string {
+  const v = getSquad()!;
+  const host = playsOnHost(g.game.console) ? v.checks[g.game.key]?.host : null;
+  if (!host || v.state!.members.length < 2) return '';
+  return host === v.me ? t('sm_note_host') : t('sm_note', { name: nameOf(host) });
+}
+
 function nowPlaying(): string {
   const v = getSquad();
+  const onScreen = v && streamPanel(v);
+  if (onScreen) return onScreen;
   const r = v?.state?.round;
   if (v?.playing) {
     const steps = v.screen?.stage === 'open' ? v.screen.steps : [];
@@ -86,13 +100,14 @@ function vote(): string {
       const able = g.players.squad;
       const mine = g.votes.includes(v.me);
       const warn = warning(g);
+      const note = warn ? '' : screenNote(g);
       const rom = localCopy(g.game);
       const key = esc(g.game.key);
       return `<div class="sq-vote ${mine ? 'mine' : ''} ${able ? '' : 'no'}">
         <span class="sq-thumb">${rom ? renderArtwork(rom, 'rom-artwork') : icon('device-gamepad', 22)}</span>
         <div class="sq-vmain"><strong>${esc(g.game.title)}</strong>
           <span>${esc(t('sq_by', { name: nameOf(g.by) }))} · <b class="pl-ink ${g.players.label}">${esc(labelText(g.players))}</b></span>
-          ${warn ? `<span class="sq-warn">${esc(warn)}</span>` : ''}</div>
+          ${warn ? `<span class="sq-warn">${esc(warn)}</span>` : ''}${note ? `<span class="sq-note">${esc(note)}</span>` : ''}</div>
         <div class="sq-faces">${g.votes.map((id) => face(nameOf(id), 28, { picture: pictureOf(id) })).join('')}</div>
         <button class="sq-btn small ${mine ? 'main' : ''}" data-vote="v:${key}" ${able ? '' : 'disabled'}>${esc(t(!able ? 'sq_no_vote' : mine ? 'sq_my_vote' : 'sq_vote'))}</button>
         ${g.by === v.me || lead ? `<button class="sq-x" data-vote="x:${key}" aria-label="${esc(t('sq_remove'))}" title="${esc(t('sq_remove'))}">${icon('x', 16)}</button>` : ''}
@@ -148,6 +163,12 @@ export function mountHomeSquad(top: HTMLElement, panel: HTMLElement, changed: ()
     const s = getSquad()?.state;
     if (!a) return;
     if (a === 'exit') return showExit();
+    if (a === 'parsec') return openParsec();
+    if (a === 'invite') {
+      const link = s?.round?.stream?.links[getSquad()!.me];
+      if (link) openLink(link);
+      return;
+    }
     if (a === 'back') return void act({ type: 'back-to-game' });
     if (a === 'suggest') {
       sfx.synth('popUp');
@@ -179,6 +200,7 @@ export function mountHomeSquad(top: HTMLElement, panel: HTMLElement, changed: ()
       const v = getSquad();
       if (!v?.state || v.state.members.length < 2) return '';
       const g = v.state.suggestions.find((x) => sameGame({ console: rom.console, title: rom.displayName, titleId: codeOf(rom) }, x.game));
+      if (g && playsOnHost(rom.console)) return screenNote(g);
       const c = g && v.checks[g.game.key];
       return c && !c.missing.length && !c.waiting.length ? t('sq_everyone_has') : '';
     },

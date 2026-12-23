@@ -2,7 +2,7 @@ import { ipcMain, dialog, BrowserWindow, app, shell, nativeImage, net } from 'el
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
-import { Storage, ensureSpecialRomDirectory, getSpecialRomDirectory } from './library/storage.js';
+import { Storage, cleanSteam, ensureSpecialRomDirectory, getSpecialRomDirectory } from './library/storage.js';
 import { scanDirectory, scanFile, detectConsole, RomItem } from './library/scanner.js';
 import { LibraryIndex } from './library/libraryIndex.js';
 import { addPaths } from './library/addPaths.js';
@@ -145,7 +145,7 @@ export function setupIpc(
 
   safeHandle('config:get', () => publicConfig(storage.getConfig()));
   safeHandle('config:updateProfile', (_, partial) => {
-    const { ownerKey, id, ...safe } = partial || {};
+    const { ownerKey, id, steam, ...safe } = partial || {};
     return publicProfile(storage.updateProfile(safe));
   });
   safeHandle('config:updateSettings', (_, partial) => {
@@ -699,6 +699,17 @@ export function setupIpc(
   };
   safeHandle('squad:getState', () => squad().view());
   safeHandle('squad:home', () => gameWindow(mainWindow).front());
+  safeHandle('steam:accounts', () => squad().steamAccounts());
+  // An account of this PC, a SteamID64 or the address of a profile that has one. null unlinks.
+  safeHandle('steam:link', (_, raw: unknown) => {
+    const text = raw && typeof raw === 'object' ? (raw as any).id : raw;
+    const id = typeof text === 'string' ? text.trim().match(/^(?:https?:\/\/steamcommunity\.com\/profiles\/)?(\d{17})\/?$/)?.[1] : null;
+    const steam = cleanSteam(raw === null ? null : { id, name: (raw as any)?.name });
+    if (raw !== null && !steam) return { ok: false };
+    storage.updateProfile({ steam });
+    squadService?.libraryChanged();
+    return { ok: true, steam };
+  });
   safeHandle('squad:act', (_, action: unknown) => squad().act(action));
   const online = () => {
     if (!onlineService) throw new Error('Online is not available in this window');

@@ -1,3 +1,4 @@
+import { bindSteamProfile, steamProfileRow } from '../squad/steam.js';
 import { store } from '../state.js';
 import { sfx } from '../sfx.js';
 import { esc, initials } from '../html.js';
@@ -82,7 +83,9 @@ export function positionFloatingPanel(tab: FloatingTab) {
     return;
   }
 
-  const trigger = document.getElementById(TRIGGERS[tab]);
+  // The profile also opens from the library and from Friends, where the rail's button is not on the screen.
+  const all = [document.getElementById(TRIGGERS[tab]), ...(tab === 'profile' ? document.querySelectorAll<HTMLElement>('[data-act="profile"], [data-fr="profile"]') : [])];
+  const trigger = all.find((el) => el?.getClientRects().length) || all[0];
   if (!trigger) return;
   const rect = trigger.getBoundingClientRect();
 
@@ -99,12 +102,15 @@ export function positionFloatingPanel(tab: FloatingTab) {
 
   const center = rect.left + rect.width / 2;
   const left = Math.max(16, Math.min(center - panelWidth / 2, screenWidth - panelWidth - 16));
-  const top = Math.round(rect.bottom + 10);
+  const need = Math.min(panel.scrollHeight || 420, window.innerHeight - 32);
+  // Near the foot of the window it opens upwards.
+  const above = rect.bottom + 10 + need > window.innerHeight - 16;
+  const top = above ? Math.max(16, Math.round(rect.top - 10 - need)) : Math.round(rect.bottom + 10);
   panel.style.top = `${top}px`;
   panel.style.left = `${Math.round(left)}px`;
   panel.style.maxHeight = `${window.innerHeight - top - 16}px`;
   const origin = Math.max(5, Math.min(95, Math.round(((center - left) / panelWidth) * 100)));
-  panel.style.transformOrigin = `${origin}% 0%`;
+  panel.style.transformOrigin = `${origin}% ${above ? 100 : 0}%`;
 }
 
 if (typeof window !== 'undefined') {
@@ -1010,6 +1016,7 @@ function renderLocalProfileTab(): string {
       </div>
       ${profile.avatarDataUrl ? `<button class="link-btn danger" id="btnFloatingRemoveAvatar">${esc(t('remove_photo'))}</button>` : ''}
       <div class="ol-profile-hint">${esc(t('ol_profile_hint'))}</div>
+      ${steamProfileRow()}
     </div>
   `;
 }
@@ -1074,6 +1081,7 @@ function renderProfileTab(): string {
 }
 
 function attachProfileListeners(panel: HTMLElement) {
+  bindSteamProfile(panel, () => renderFloatingPanel());
   const emuApi = (window as any).emufii;
   const nickInput = panel.querySelector<HTMLInputElement>('#inlineNickInput');
 

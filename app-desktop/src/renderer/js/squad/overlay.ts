@@ -3,7 +3,8 @@
 // thing at a time, the most urgent first.
 import type { SquadView } from '../../../shared/squadView.js';
 import { memberOf, type Problem, type SquadState } from '../../../shared/squad.js';
-import { capabilityOf } from '../../../shared/players.js';
+import { capabilityOf, playsOnHost } from '../../../shared/players.js';
+import { STEAM_TOOL } from '../../../shared/steam.js';
 import { esc } from '../html.js';
 import { t } from '../i18n.js';
 import { toast } from '../toast.js';
@@ -11,6 +12,7 @@ import { sfx } from '../sfx.js';
 import { nav, type PadButton } from '../navigation.js';
 import { act, getSquad, isLeader, listNames, meMember, nameOf, namesOf, onSquad, versionText } from './store.js';
 import { crown, face, pictureOf } from './parts.js';
+import { isViewer, openParsec, openToolPage, screenRound } from './steam.js';
 import { store } from '../state.js';
 
 interface Card {
@@ -49,12 +51,60 @@ function askCard(v: SquadView): Card | null {
   };
 }
 
+/** Someone's yes before Capivarii downloads a program or closes Steam, and then what it is doing. */
+function steamCard(v: SquadView): Card | null {
+  const s = v.steamSetup;
+  if (!s) return null;
+  if (s.stage) {
+    const label = t('sm_setup_title');
+    return { key: 'steam:doing', role: 'dialog', label, cls: 'count', escape: 'cancel', html: `<h2>${esc(label)}</h2><div class="sq-spin"></div><p>${esc(t(`sm_stage_${s.stage}`))}</p>${btn('cancel', t('sq_cancel'), '', true)}` };
+  }
+  const items = [
+    s.needs.tool ? `<li><strong>${esc(t('sm_need_tool', { tool: STEAM_TOOL.name }))}</strong><span>${esc(t('sm_need_tool_sub', { by: STEAM_TOOL.by }))}</span></li>` : '',
+    s.needs.shortcuts ? `<li><strong>${esc(t('sm_need_list'))}</strong><span>${esc(t(s.needs.restart ? 'sm_need_restart' : 'sm_need_list_sub'))}</span></li>` : '',
+  ];
+  return {
+    key: 'steam:ask',
+    role: 'alertdialog',
+    label: t('sm_setup_title'),
+    cls: 'accent',
+    escape: 'steam-no',
+    html: `<h2>${esc(t('sm_setup_title'))}</h2><p>${esc(t('sm_setup_sub', { title: s.title }))}</p>
+      <ul class="sm-needs">${items.join('')}</ul>
+      <small>${esc(t('sm_whole_screen'))}</small>
+      <div class="sq-row">${btn('steam-yes', t('sm_setup_yes'), 'main grow', true)}${btn('steam-no', t('sq_cancel'))}</div>
+      ${s.needs.tool ? btn('tool-page', t('sm_tool_page'), 'ghost') : ''}`,
+  };
+}
+
+const big = (a: string, title: string, sub: string, cls = '', focus = false) =>
+  `<button class="sq-big ${cls}" data-sq="${a}" ${focus ? 'data-autofocus' : ''}><strong>${esc(title)}</strong><span>${esc(sub)}</span></button>`;
+
+/** Leaving a game that runs on one person's PC: what closes, and for whom. */
+function screenExitCard(v: SquadView): Card | null {
+  const r = screenRound(v);
+  if (!r) return null;
+  const host = r.host === v.me;
+  const title = t('sq_exit_title', { title: r.game.title });
+  return {
+    key: 'exit',
+    role: 'dialog',
+    label: title,
+    escape: host ? 'back-to-game' : 'exit-close',
+    html: `<h2>${esc(title)}</h2>
+      ${isLeader(v) ? big('exit-all', t('sq_exit_all'), t('sm_exit_all_sub', { name: nameOf(r.host) }), 'main') : ''}
+      ${host ? (isLeader(v) ? '' : big('exit-alone', t('sq_exit'), t('sm_exit_host_sub'), 'main')) : big('exit-alone', t('sq_exit_alone'), t('sq_exit_alone_sub'), isLeader(v) ? '' : 'main')}
+      ${host ? btn('back-to-game', t('sq_back_game'), 'ghost', true) : btn('exit-close', t('sq_cancel'), 'ghost', true)}
+      ${host || isLeader(v) ? `<small>${esc(t('sq_exit_nosave', { emulator: emulatorOf(r.game.console) }))}</small>` : ''}`,
+  };
+}
+
 function exitCard(v: SquadView): Card | null {
-  if (!exitOpen || !v.playing) return null;
+  if (!exitOpen) return null;
+  if (screenRound(v)) return screenExitCard(v);
+  if (!v.playing) return null;
   const round = v.state?.round;
   const together = !!round && round.phase === 'playing' && round.players.includes(v.me) && !round.out.includes(v.me);
-  const big = (a: string, title: string, sub: string, cls = '', focus = false) =>
-    `<button class="sq-big ${cls}" data-sq="${a}" ${focus ? 'data-autofocus' : ''}><strong>${esc(title)}</strong><span>${esc(sub)}</span></button>`;
   const save = t(v.playing.save === 'state' ? 'sq_exit_save' : 'sq_exit_nosave', { emulator: emulatorOf(v.playing.console) });
   return {
     key: 'exit',
@@ -75,8 +125,9 @@ function roundCard(v: SquadView): Card | null {
   if (!s || !r) return null;
   const mine = r.players.includes(v.me) && !r.out.includes(v.me);
   const title = r.game.title;
+  const onHost = playsOnHost(r.game.console);
   if (r.phase === 'waiting') {
-    const slow = r.players
+    const slow = (onHost ? [r.host] : r.players)
       .map((id) => ({ id, copy: s.reports[id]?.games[r.game.key] }))
       .filter((x) => x.copy && (x.copy.emulator === 'downloading' || x.copy.emulator === 'missing'));
     return {
@@ -93,7 +144,7 @@ function roundCard(v: SquadView): Card | null {
                     <div class="sq-bar"><span style="width:${copy!.percent}%"></span></div></div>`
                 )
                 .join('') + `<small>${esc(t('sq_wait_sub'))}</small>`
-            : `<p>${esc(t('sq_wait_check'))}</p>`
+            : `<p>${esc(onHost ? t('sm_wait', { name: nameOf(r.host) }) : t('sq_wait_check'))}</p>`
         }
         <div class="sq-row">${btn('cancel', t('sq_cancel'), '', true)}</div>`,
     };
@@ -110,7 +161,7 @@ function roundCard(v: SquadView): Card | null {
         <strong class="sq-game">${esc(title)}</strong>
         <span class="sq-num" aria-live="assertive">${r.left > 0 ? r.left : esc(t('sq_go'))}</span>
         ${faces(r.players)}
-        <small>${esc(out ? t('sq_count_without', { why: t('sq_p_missing_me', { title }) }) : t('sq_count_sub'))}</small>
+        <small>${esc(out ? t('sq_count_without', { why: onHost ? t('sm_without') : t('sq_p_missing_me', { title }) }) : onHost ? t('sm_count_sub', { name: nameOf(r.host) }) : t('sq_count_sub'))}</small>
         ${btn('cancel', t('sq_cancel'), '', true)}`,
     };
   }
@@ -121,7 +172,8 @@ function roundCard(v: SquadView): Card | null {
   // The countdown ended: until this PC's game is on the screen (or failed), say what is going on.
   if (v.screen?.stage === 'open' || v.screen?.stage === 'failed') return null;
   const host = r.host === v.me;
-  const sub = host ? t('sq_launching_host') : t(r.phase === 'playing' ? 'sq_entering' : 'sq_launching_guest', { name: nameOf(r.host) });
+  if (onHost && r.phase === 'playing') return null;
+  const sub = onHost ? t(host ? 'sm_launching_host' : 'sm_launching', { name: nameOf(r.host) }) : host ? t('sq_launching_host') : t(r.phase === 'playing' ? 'sq_entering' : 'sq_launching_guest', { name: nameOf(r.host) });
   return { key: `launch:${r.id}`, role: 'status', label: t('sq_launching', { title }), cls: 'count', html: `<h2>${esc(t('sq_launching', { title }))}</h2><div class="sq-spin"></div><small>${esc(sub)}</small>` };
 }
 
@@ -181,8 +233,10 @@ function problemText(p: Problem, v: SquadView): { title: string; body: string; e
       return { title: t('sq_p_guests', { emulator, names }), body: t(capabilityOf(p.game.console).guests === 'duo' ? 'sq_p_guests_duo' : 'sq_p_guests_body'), without: p.who };
     case 'too-many':
       return { title: t('sq_p_max', { max: p.max || 0, title }), body: t('sq_p_max_body') };
+    case 'steam':
+      return { title: t(me ? 'sm_p_steam_me' : 'sm_p_steam', { names }), body: t('sm_p_steam_body') };
     case 'no-host':
-      return { title: t('sq_p_nohost'), body: t('sq_p_nohost_body') };
+      return { title: t('sq_p_nohost'), body: t(playsOnHost(p.game.console) ? 'sm_warn_nohost' : 'sq_p_nohost_body') };
     case 'launch':
       return { title: t('sq_p_launch', { names }), body: failureText(p.detail || '') };
     default:
@@ -191,9 +245,8 @@ function problemText(p: Problem, v: SquadView): { title: string; body: string; e
 }
 
 function failureText(code: string): string {
-  const key = `online_err_${code}`;
-  const text = t(key);
-  return text === key ? t('sq_err_other') : text;
+  for (const key of [`sm_fail_${code}`, `online_err_${code}`]) if (t(key) !== key) return t(key);
+  return t('sq_err_other');
 }
 
 function problemCard(v: SquadView): Card | null {
@@ -215,12 +268,13 @@ function problemCard(v: SquadView): Card | null {
       <div class="sq-row">
         ${canSkip ? btn('without', t('sq_without', { names: listNames(without.map(nameOf)) }), 'main grow', true) : ''}
         ${lead ? btn('dismiss', t('sq_other'), canSkip ? '' : 'main', !canSkip) : btn(`hide:${p.id}`, t('sq_ok'), 'main', true)}
-      </div>`,
+      </div>
+      ${p.kind === 'launch' && playsOnHost(p.game.console) ? btn('parsec', t('sm_plan_b'), 'ghost') : ''}`,
   };
 }
 
 function pick(v: SquadView): Card | null {
-  return askCard(v) || exitCard(v) || roundCard(v) || inviteCard(v) || askingCard(v) || problemCard(v);
+  return askCard(v) || steamCard(v) || exitCard(v) || roundCard(v) || inviteCard(v) || askingCard(v) || problemCard(v);
 }
 
 // ------------------------------------------------------------------ the layer
@@ -229,7 +283,7 @@ async function run(action: string) {
   const [name, arg] = action.split(/:(.*)/s);
   const v = getSquad();
   if (!v) return;
-  sfx.synth(/^(decline|hide|dismiss|cancel|answer-no|back)/.test(name) ? 'back' : 'enter');
+  sfx.synth(/^(decline|hide|dismiss|cancel|answer-no|back|steam-no|exit-close)/.test(name) ? 'back' : 'enter');
   switch (name) {
     case 'accept':
       if ((await act({ type: 'accept', squad: arg })) && ['friends', 'settings'].includes(store.get().currentScreen)) store.navigate('home');
@@ -255,6 +309,18 @@ async function run(action: string) {
       }
       return;
     }
+    case 'steam-yes':
+    case 'steam-no':
+      return void act({ type: 'steam-setup', ok: name === 'steam-yes' });
+    case 'tool-page':
+      return openToolPage();
+    case 'parsec':
+      hiddenProblem = v.state?.problem?.id || '';
+      render();
+      return openParsec();
+    case 'exit-close':
+      exitOpen = false;
+      return render();
     case 'exit-all':
     case 'exit-alone':
       exitOpen = false;
@@ -392,7 +458,7 @@ function notices(v: SquadView, before: SquadView | null) {
 
 /** The Home button (or its keyboard shortcut) while a game is open. */
 export function showExit() {
-  if (!getSquad()?.playing) return;
+  if (!getSquad()?.playing && !isViewer(getSquad())) return;
   exitOpen = true;
   render();
 }
@@ -400,7 +466,7 @@ export function showExit() {
 export function initSquadOverlay() {
   window.addEventListener('keydown', onKey, true);
   onSquad((v, before) => {
-    if (!v.playing) exitOpen = false;
+    if (!v.playing && !isViewer(v)) exitOpen = false;
     sounds(v, before);
     render();
     notices(v, before);

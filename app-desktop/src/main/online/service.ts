@@ -37,6 +37,7 @@ import { TailscaleCli, TailscaleDaemonDownError, TailscaleNotInstalledError, typ
 import { downloadInstaller, InstallError, verifyAndInstall } from './installer.js';
 import { PresenceServer, fetchPresence, type Visitor } from './presence.js';
 import { cleanAvatar, edenNickname, isTailscaleIPv4 } from './guard.js';
+import { SQUAD_PROTO } from '../../shared/squad.js';
 import { CredentialStore, InviteError } from './invites.js';
 import {
   EdenRoomServer,
@@ -519,6 +520,7 @@ export class OnlineService {
             }
           : null,
       id: this.hooks?.me || null,
+      proto: SQUAD_PROTO,
       squad: this.hooks?.publicSquad() || null,
     };
   }

@@ -8,6 +8,7 @@ import { resolveTheme } from '../theme.js';
 import { ensureEmulator } from '../components/EmulatorDownloadModal.js';
 import { openUpdateModal } from '../components/UpdateModal.js';
 import { openModal } from '../dialogs.js';
+import { DEFAULT_SFX_VOLUME } from '../../../shared/defaults.js';
 import pkg from '../../../../package.json' with { type: 'json' };
 
 const APP_VERSION: string = (pkg as any).version || '0.2.0';
@@ -36,6 +37,7 @@ const LICENSE_TEXTS: Record<string, { label: string; file: string }> = {
   pdfjs: { label: 'about_license_pdfjs', file: './vendor/box/PDFJS-LICENSE.txt' },
   tabler: { label: 'about_license_tabler', file: './assets/licenses/TABLER-ICONS-LICENSE.txt' },
   sevenzip: { label: 'about_license_7zip', file: './assets/licenses/7-ZIP-LICENSE.txt' },
+  fzstd: { label: 'about_license_fzstd', file: './assets/licenses/FZSTD-LICENSE.txt' },
   font: { label: 'about_license_font', file: './assets/fonts/ROUNDED-MPLUS-OFL.txt' },
 };
 
@@ -62,10 +64,11 @@ let currentView: SettingsView = 'general';
 let selectedTargetDir: string = '';
 
 // Mirrors EMULATOR_CATALOG in main/emulators/downloader.ts
-const AUTO_DOWNLOADABLE = new Set(['DS', 'GBA', 'PSP', '3DS', 'PS2', 'GameCube', 'Wii']);
+const AUTO_DOWNLOADABLE = new Set(['DS', 'GBA', 'PSP', '3DS', 'PS2', 'GameCube', 'Wii', 'WiiU']);
 
 export const CONSOLES_LIST = [
   { id: 'Wii', name: 'Nintendo Wii', short: 'Wii', desc: 'RVL • Dolphin (Wiimote & GCPad)' },
+  { id: 'WiiU', name: 'Nintendo Wii U', short: 'Wii U', desc: 'WUP • Cemu (GamePad & Pro Controller)' },
   { id: 'GameCube', name: 'Nintendo GameCube', short: 'GC', desc: 'DOL • Dolphin GameCube' },
   { id: 'PS2', name: 'PlayStation 2', short: 'PS2', desc: 'Sony PS2 • PCSX2 DEV9 Local Link' },
   { id: 'PSP', name: 'PlayStation Portable', short: 'PSP', desc: 'Sony PSP • PPSSPP Adhoc P2P' },
@@ -640,7 +643,7 @@ function renderAppearancePage(state: any, accents: any[]): string {
           <div class="settings-sublabel">${t('home_volume_sub')}</div>
         </div>
         <input type="range" class="settings-range" id="rngSfxVolume" min="0" max="100" step="5"
-          value="${Math.round((state.settings.sfxVolume ?? 0.8) * 100)}" aria-label="${t('home_volume')}">
+          value="${Math.round((state.settings.sfxVolume ?? DEFAULT_SFX_VOLUME) * 100)}" aria-label="${t('home_volume')}">
       </div>
 
       <div class="settings-clean-row">
@@ -1145,7 +1148,7 @@ function attachDetailListeners(view: SettingsView, container: HTMLElement, state
       btn.textContent = '...';
       btn.disabled = true;
       try {
-        const supportedDownloads = ['GameCube', 'PS2', 'PSP', 'DS', 'GBA', '3DS'];
+        const supportedDownloads = ['GameCube', 'PS2', 'PSP', 'DS', 'GBA', '3DS', 'WiiU'];
         for (const c of supportedDownloads) {
           await ensureEmulator(c);
         }

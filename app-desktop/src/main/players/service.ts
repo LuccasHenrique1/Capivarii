@@ -5,6 +5,7 @@ import zlib from 'node:zlib';
 import type { RomItem } from '../library/scanner.js';
 import {
   cleanCorrection,
+  codeOf,
   correctedInfo,
   foldTitle,
   gameKey,
@@ -22,6 +23,8 @@ export interface PlayersDb extends TitleLists {
   GBAnames: Record<string, number>;
   PSP: Record<string, number>;
   Switch: Record<string, number | string>;
+  /** By title: games where GameTDB's number counts people online. */
+  WiiU: Record<string, number>;
 }
 
 type Saved = PlayerCorrection & { at: number; by?: string };
@@ -47,6 +50,10 @@ export function bundledFacts(db: PlayersDb, console: string, code: string | null
     case 'PSP': {
       const n = own(db.PSP, code);
       return !n ? null : n === 1 ? { source: 'wikidata', solo: true } : { source: n > 1 ? 'curated' : 'wikidata', lan: n };
+    }
+    case 'WiiU': {
+      const n = own(db.WiiU, foldTitle(title));
+      return n ? { source: 'curated', local: n } : null;
     }
     case 'Switch': {
       const v = own(db.Switch, code);
@@ -121,7 +128,7 @@ export class PlayersService {
   private crcsDirty = false;
 
   private static ref(rom: RomItem) {
-    return { console: rom.console, title: rom.displayName, titleId: rom.titleId || rom.productCode || null };
+    return { console: rom.console, title: rom.displayName, titleId: codeOf(rom) };
   }
 
   async infoFor(rom: RomItem): Promise<PlayersInfo> {
@@ -132,7 +139,8 @@ export class PlayersService {
     if (group) return correctedInfo(rom.console, group, group.by || '?');
     const code = sourceKey(rom.console, ref.titleId);
     const crc = rom.console === 'GBA' ? await this.crcOf(rom) : null;
-    return labelFor(rom.console, this.tdb.facts(rom.console, code) || bundledFacts(this.db, rom.console, code, crc, rom.displayName));
+    const ours = () => bundledFacts(this.db, rom.console, code, crc, rom.displayName);
+    return labelFor(rom.console, (rom.console === 'WiiU' && ours()) || this.tdb.facts(rom.console, code) || ours());
   }
 
   async apply(items: RomItem[]): Promise<RomItem[]> {

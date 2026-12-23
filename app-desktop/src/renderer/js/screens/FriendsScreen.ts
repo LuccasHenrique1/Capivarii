@@ -1,4 +1,5 @@
 // Friends (docs/design-squad/Amigos.dc.html): everyone, what they are playing and the one thing to do with each.
+import { toggleFloatingPanel } from '../components/FloatingPanel.js';
 import type { FriendView, OnlineView } from '../../../shared/onlineTypes.js';
 import { registerTranslations, getActiveLanguage, t, tCount } from '../i18n.js';
 import { esc } from '../html.js';
@@ -14,7 +15,6 @@ import { getSquad, isLeader, onSquad } from '../squad/store.js';
 import { face } from '../squad/parts.js';
 import { friendAct, friendState, type FriendAction } from '../squad/friends.js';
 import { nav } from '../navigation.js';
-import { openSettingsView } from './SettingsScreen.js';
 
 registerTranslations({
   'pt-BR': {
@@ -242,8 +242,8 @@ export function renderFriendsScreen(container: HTMLElement): () => void {
         sfx.synth('back');
         return store.navigate('home');
       case 'profile':
-        sfx.synth('enter');
-        return openSettingsView('general');
+        sfx.play('click');
+        return toggleFloatingPanel('profile');
       case 'setup':
         sfx.synth('popUp');
         return openSetup();

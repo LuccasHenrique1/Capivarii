@@ -2,7 +2,7 @@
 import type { FriendView } from '../../../shared/onlineTypes.js';
 import { capabilityOf } from '../../../shared/players.js';
 import type { SquadView } from '../../../shared/squadView.js';
-import { memberOf } from '../../../shared/squad.js';
+import { memberOf, SQUAD_PROTO } from '../../../shared/squad.js';
 import { t } from '../i18n.js';
 import { sfx } from '../sfx.js';
 import { toast } from '../toast.js';
@@ -19,7 +19,8 @@ export interface FriendState {
 export function friendState(f: FriendView, v: SquadView | null): FriendState {
   const doc = f.presence!;
   const s = v?.state || null;
-  if (!doc.id) return { action: 'old', status: t('sq_st_old') };
+  if (!doc.id || (doc.proto || 0) < SQUAD_PROTO) return { action: 'old', status: t('sq_st_old') };
+  if (doc.proto! > SQUAD_PROTO) return { action: 'old', status: t('sq_st_new') };
   const member = memberOf(s, doc.id);
   if (member) return { action: 'in', status: t('sq_in') };
   if (s?.invited.some((i) => i.id === doc.id)) return { action: 'called', status: t(f.member ? 'sq_st_wait' : 'sq_st_guest_wait') };

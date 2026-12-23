@@ -1,6 +1,7 @@
 // What the window knows about the squad. No path, address or credential crosses here.
 import type { GameCheck, SquadState } from './squad.js';
 import type { GuideStep } from './onlineTypes.js';
+import type { SteamNeeds, SteamStage } from './steam.js';
 import type { SquadNotice } from '../main/squad/engine.js';
 
 export interface InviteView {
@@ -20,6 +21,13 @@ export interface RoundScreen {
   /** The click the emulator still needs, when Capivarii cannot make it. */
   steps: GuideStep[];
   code?: string;
+}
+
+/** The host's PC being prepared to open a game through Steam. stage null: waiting for the person's yes. */
+export interface SteamSetup {
+  title: string;
+  needs: SteamNeeds;
+  stage: SteamStage | null;
 }
 
 /** "Salve no jogo antes de sair". */
@@ -43,4 +51,5 @@ export interface SquadView {
   screen: RoundScreen | null;
   playing: { title: string; console: string; save: 'state' | 'in-game' } | null;
   ask: ExitAsk | null;
+  steamSetup: SteamSetup | null;
 }

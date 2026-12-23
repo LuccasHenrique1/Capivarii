@@ -3,6 +3,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { app } from 'electron';
 import { generateFriendCode, isValidFriendCode, normalizeFriendCode } from '../profile/friendCode.js';
+import { DEFAULT_SFX_VOLUME } from '../../shared/defaults.js';
+import { isSteamId, type SteamAccount } from '../../shared/steam.js';
 import { WireGuardManager, WgKeys } from '../network/wireguard.js';
 
 export interface FriendRequestItem {
@@ -28,6 +30,8 @@ export interface AppConfig {
     name: string;
     avatarDataUrl?: string | null;
     ownerKey?: string;
+    /** The person's Steam account, for the squad's host to invite (Modo Steam). Only the squad gets the number. */
+    steam?: SteamAccount | null;
   };
   wgKeys: WgKeys;
   settings: {
@@ -71,6 +75,10 @@ export interface AppConfig {
   };
 }
 
+export function cleanSteam(v: any): SteamAccount | null {
+  return v && typeof v === 'object' && isSteamId(v.id) ? { id: v.id, name: typeof v.name === 'string' ? v.name.slice(0, 64) : '' } : null;
+}
+
 /** Keeps the newest 60 well-formed entries of the play history. */
 export function cleanHistory(raw: unknown): Record<string, number> {
   if (!raw || typeof raw !== 'object') return {};
@@ -93,7 +101,7 @@ export function ensureSpecialRomDirectory(): string {
     if (!fs.existsSync(romDir)) {
       fs.mkdirSync(romDir, { recursive: true });
     }
-    const subfolders = ['Wii', 'GameCube', 'PS2', 'PSP', 'DS', 'GBA', '3DS', 'Switch'];
+    const subfolders = ['Wii', 'WiiU', 'GameCube', 'PS2', 'PSP', 'DS', 'GBA', '3DS', 'Switch'];
     for (const sub of subfolders) {
       const subPath = path.join(romDir, sub);
       if (!fs.existsSync(subPath)) {
@@ -145,6 +153,7 @@ export class Storage {
       name: loaded.profile?.name || 'Jogador',
       avatarDataUrl: loaded.profile?.avatarDataUrl || null,
       ownerKey,
+      steam: cleanSteam(loaded.profile?.steam),
     };
 
     // Default WireGuard keys
@@ -209,7 +218,7 @@ export class Storage {
       openAnimation: (['full', 'quick', 'off'] as const).includes(loaded.settings?.openAnimation as any)
         ? (loaded.settings!.openAnimation as 'full' | 'quick' | 'off')
         : 'full',
-      sfxVolume: Number.isFinite(loaded.settings?.sfxVolume) ? Math.min(1, Math.max(0, Number(loaded.settings!.sfxVolume))) : 0.8,
+      sfxVolume: Number.isFinite(loaded.settings?.sfxVolume) ? Math.min(1, Math.max(0, Number(loaded.settings!.sfxVolume))) : DEFAULT_SFX_VOLUME,
       playHistory: cleanHistory(loaded.settings?.playHistory),
     };
 

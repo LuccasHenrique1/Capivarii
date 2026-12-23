@@ -4,6 +4,7 @@ import {
   acceptsSnapshot, applyCommand, INVITE_MS, memberOf, newSquad, nextAuthority, removeMember, tick,
   type EmulatorState, type MemberReport, type Round, type SquadCommand, type SquadGame, type SquadState,
 } from '../../shared/squad.js';
+import { playsOnHost } from '../../shared/players.js';
 import type { Down, InviteInfo, OverReason, Up } from './wire.js';
 
 export type Reply = { ok: true } | { ok: false; code: string };
@@ -27,6 +28,12 @@ export interface SquadDeps {
   prepare(game: SquadGame): void;
   /** Open the room (host) or enter it (the others). */
   open(round: Round, asHost: boolean): Promise<{ ok: true; room: { id: string; port: number } } | { ok: false; code: string }>;
+  /** This PC has to get Steam ready before the countdown. An error code when it could not, 'canceled' when the person said no. */
+  setup(round: Round): Promise<{ ok: true } | { ok: false; code: string }>;
+  /** The game is on this PC's screen for everyone: invite, and see who left. Called at every change. */
+  stream(round: Round): void;
+  /** The Steam account of this person's profile. */
+  steamId(): string | null;
   /** Save and close this PC's game. */
   close(): Promise<void>;
   label(game: SquadGame, correction: { label: string; max: number | null }, by: string): void;
@@ -61,6 +68,7 @@ export class SquadEngine {
   private handled = '';
   private closing = '';
   private preparing = '';
+  private settingUp = '';
 
   constructor(private readonly deps: SquadDeps) {}
 
@@ -410,11 +418,26 @@ export class SquadEngine {
     const round = this.mine?.round;
     if (!round || !round.players.includes(this.id)) return;
     const once = `${round.id}:${round.host}`;
-    if (round.phase === 'waiting' && this.preparing !== round.id && this.mine!.reports[this.id]?.games[round.game.key]?.emulator === 'missing') {
+    const mine = this.mine!.reports[this.id]?.games[round.game.key];
+    const needed = round.host === this.id || !playsOnHost(round.game.console);
+    if (round.phase === 'waiting' && this.preparing !== round.id && needed && mine?.emulator === 'missing') {
       this.preparing = round.id;
       this.deps.prepare(round.game);
     }
     const asHost = round.host === this.id;
+    const onHost = playsOnHost(round.game.console);
+    // The others play on the host's screen: nothing opens or closes on their PCs.
+    if (onHost && !asHost) return;
+    if (onHost && round.phase === 'waiting' && this.settingUp !== round.id && mine?.emulator === 'ready' && mine.steam === 'setup') {
+      this.settingUp = round.id;
+      void this.deps.setup(round).then((res) => {
+        const now = this.mine?.round;
+        if (now?.id !== round.id || now.phase !== 'waiting') return;
+        if (res.ok) return this.report();
+        return void this.command(res.code === 'canceled' ? { type: 'countdown-cancel' } : { type: 'launch-failed', round: round.id, detail: res.code });
+      });
+    }
+    if (onHost && round.phase === 'playing') this.deps.stream(round);
     const go = asHost ? round.phase === 'launching' : round.phase === 'playing' && !!round.room;
     if (go && this.handled !== once && !round.out.includes(this.id)) {
       this.handled = once;
@@ -443,6 +466,7 @@ export class SquadEngine {
     const report: MemberReport = {
       reach: this.deps.reach().filter((id) => memberOf(state, id)).sort(),
       games: this.deps.copies(games.filter((g, i) => games.findIndex((x) => x.key === g.key) === i)),
+      steamId: this.deps.steamId(),
     };
     const text = `${state.epoch}${JSON.stringify(report)}`;
     if (text === this.lastReport) return;

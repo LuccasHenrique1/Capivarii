@@ -214,6 +214,10 @@ export const api = {
       return () => ipcRenderer.removeListener('squad:home', listener);
     },
   },
+  steam: {
+    accounts: () => ipcRenderer.invoke('steam:accounts'),
+    link: (account: unknown) => ipcRenderer.invoke('steam:link', account),
+  },
   openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
 };

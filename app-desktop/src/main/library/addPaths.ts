@@ -32,7 +32,7 @@ const ARCHIVE_EXTS = new Set(['7z', 'zip', 'rar']);
 
 /** Formats of systems Capivarii has no emulator for: named, so the message can say which. */
 const OTHER_SYSTEMS: Record<string, string> = {
-  wua: 'Wii U', wud: 'Wii U', wux: 'Wii U', rpx: 'Wii U', wup: 'Wii U',
+  wup: 'Wii U',
   n64: 'Nintendo 64', z64: 'Nintendo 64', v64: 'Nintendo 64',
   nes: 'NES', fds: 'Famicom Disk System',
   sfc: 'Super Nintendo', smc: 'Super Nintendo',

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { readWiiU } from './wiiu.js';
 
 export interface RomIdentity {
   title?: string;
@@ -9,7 +10,7 @@ export interface RomIdentity {
   discId?: string;
   /** Revision the game's own header states (discs, DS and GBA cartridges). */
   revision?: number;
-  detectedConsole?: '3DS' | 'PSP' | 'DS' | 'Switch' | 'GameCube' | 'Wii' | 'PS2' | 'GBA';
+  detectedConsole?: '3DS' | 'PSP' | 'DS' | 'Switch' | 'GameCube' | 'Wii' | 'PS2' | 'GBA' | 'WiiU';
 }
 
 const SECTOR = 2048;
@@ -224,6 +225,13 @@ export async function identifyRom(filePath: string, ext: string): Promise<RomIde
   const cleanExt = ext.toLowerCase().replace(/^\./, '');
   const result: RomIdentity = {};
 
+  // Wii U first: an .iso of one has nothing a Wii disc has, and its path may well say "wii".
+  if (['wua', 'wux', 'wud', 'rpx', 'iso'].includes(cleanExt)) {
+    const game = readWiiU(filePath);
+    if (game) return { title: game.title || titleFromFile(filePath), titleId: game.titleId, productCode: game.code, detectedConsole: 'WiiU' };
+    if (cleanExt !== 'iso') return { title: titleFromFile(filePath), detectedConsole: 'WiiU' };
+  }
+
   try {
     const fd = fs.openSync(filePath, 'r');
     const header = Buffer.alloc(65536); // Read 64KB to cover sector 16 (0x8000 = 32768)
@@ -404,13 +412,15 @@ export async function identifyRom(filePath: string, ext: string): Promise<RomIde
   }
 
   // Default fallback title from filename
-  if (!result.title) {
-    result.title = path.basename(filePath, path.extname(filePath))
-      .replace(/[\(\[\{].*?[\)\]\}]/g, '')
-      .replace(/\s*[-_]+\s*/g, ' - ')
-      .replace(/\s{2,}/g, ' ')
-      .trim();
-  }
+  if (!result.title) result.title = titleFromFile(filePath);
 
   return result;
+}
+
+function titleFromFile(filePath: string): string {
+  return path.basename(filePath, path.extname(filePath))
+    .replace(/[\(\[\{].*?[\)\]\}]/g, '')
+    .replace(/\s*[-_]+\s*/g, ' - ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }

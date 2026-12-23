@@ -86,7 +86,7 @@ function cleanTitleId(v: unknown): string | null {
   return typeof v === 'string' && /^[0-9A-Za-z\-_.]{1,20}$/.test(v) ? v.toUpperCase() : null;
 }
 
-const CONSOLES = new Set(['Switch', '3DS', 'GameCube', 'Wii', 'PSP', 'PS2', 'DS', 'GBA']);
+const CONSOLES = new Set(['Switch', '3DS', 'GameCube', 'Wii', 'PSP', 'PS2', 'DS', 'GBA', 'WiiU']);
 
 function cleanGame(v: any): GameRef | null {
   if (!v || typeof v !== 'object') return null;
@@ -138,6 +138,7 @@ export function parsePresence(raw: unknown): PresenceDoc | null {
     game: cleanGame(v.game),
     room: cleanRoom(v.room),
     id: squadId(v.id),
+    proto: Number.isInteger(v.proto) && v.proto > 0 && v.proto < 1000 ? v.proto : null,
     squad:
       squadId(v.squad?.id) && squadId(v.squad.authority)
         ? { id: v.squad.id, authority: v.squad.authority, leader: cleanText(v.squad.leader, 32), leads: v.squad.leads === true, count: Math.max(1, Math.min(8, Math.floor(Number(v.squad.count)) || 1)) }

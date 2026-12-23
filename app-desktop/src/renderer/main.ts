@@ -46,6 +46,7 @@ import { renderFriendsScreen } from './js/screens/FriendsScreen.js';
 import { initSquad } from './js/squad/store.js';
 import { initSquadOverlay } from './js/squad/overlay.js';
 import { initHomeButton } from './js/squad/homeButton.js';
+import { DEFAULT_SFX_VOLUME } from '../shared/defaults.js';
 import { initPlayerLabels } from './js/players/labels.js';
 import { initOnline, onOnline, getOnline, connected, capivariiFriendsOnline } from './js/online/onlineStore.js';
 import './js/online/onlineStrings.js';
@@ -303,7 +304,7 @@ async function bootstrap() {
   }
 
   sfx.setEnabled(config.settings.soundEffects !== false);
-  sfx.setVolume(config.settings.sfxVolume ?? 0.8);
+  sfx.setVolume(config.settings.sfxVolume ?? DEFAULT_SFX_VOLUME);
   nav.setLayout(config.settings.controllerLayout || 'nintendo');
 
   document.body.dataset.theme = resolveTheme(config.settings.theme || 'dark');

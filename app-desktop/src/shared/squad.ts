@@ -1,9 +1,10 @@
 // The squad's state and rules, with no I/O: one app (the "authority", always a network member) runs these and sends
 // whole snapshots; everyone else shows the last one they got. Guests can open connections to members but nobody can
 // open one to a guest, so the authority, and whoever hosts a game, is never a guest.
-import { capabilityOf, foldTitle, sourceKey, squadMax, type PlayersInfo } from './players.js';
+import { capabilityOf, foldTitle, playsOnHost, sourceKey, squadMax, type PlayersInfo } from './players.js';
 
-export const SQUAD_PROTO = 2;
+/** 3: games on the host's screen (Wii U through Steam). */
+export const SQUAD_PROTO = 3;
 export const SQUAD_LIMIT = 8;
 export const INVITE_MS = 2 * 60 * 1000;
 export const COUNT_FROM = 3;
@@ -32,6 +33,8 @@ export interface Suggestion {
 }
 
 export type EmulatorState = 'ready' | 'missing' | 'downloading' | 'failed';
+/** Steam on that PC, for a game that opens through it. 'setup': installed, but something has to be prepared first. */
+export type SteamState = 'none' | 'setup' | 'ready';
 
 /** One person's copy of a game. */
 export interface CopyReport {
@@ -41,12 +44,29 @@ export interface CopyReport {
   revision: number | null;
   emulator: EmulatorState;
   percent: number;
+  /** null when the game does not need Steam. */
+  steam?: SteamState | null;
 }
 
 export interface MemberReport {
   /** Squad ids this person's PC has an open connection to. */
   reach: string[];
   games: Record<string, CopyReport>;
+  /** The Steam account linked in the profile, for the host to invite. */
+  steamId?: string | null;
+}
+
+/** A game on the host's screen: who is coming in, and how. */
+export interface StreamState {
+  /** 'manual': Capivarii could not invite; the host does it by hand. */
+  stage: 'inviting' | 'ready' | 'manual';
+  /** One invitation link per person. Each link lets one person in. */
+  links: Record<string, string>;
+  /** Invited in Steam itself. */
+  sent: string[];
+  joined: string[];
+  /** People who came in and nobody knows which player they are. */
+  others: number;
 }
 
 export type RoundPhase = 'waiting' | 'countdown' | 'launching' | 'playing' | 'closing';
@@ -66,9 +86,11 @@ export interface Round {
   room: { id: string; port: number } | null;
   /** Players whose game is closed. */
   out: string[];
+  /** Only for a game on the host's screen. */
+  stream?: StreamState | null;
 }
 
-export type ProblemKind = 'missing' | 'version' | 'emulator' | 'guests' | 'too-many' | 'no-host' | 'solo' | 'launch' | 'canceled';
+export type ProblemKind = 'missing' | 'steam' | 'version' | 'emulator' | 'guests' | 'too-many' | 'no-host' | 'solo' | 'launch' | 'canceled';
 
 /** Why a game did not open. Everyone sees it. */
 export interface Problem {
@@ -128,6 +150,7 @@ export type SquadCommand =
   | { type: 'launch-ready'; round: string; room: { id: string; port: number } }
   | { type: 'launch-failed'; round: string; detail: string }
   | { type: 'out'; round: string }
+  | { type: 'stream'; round: string; stream: StreamState }
   | { type: 'exit-all' }
   | { type: 'game-check'; report: MemberReport }
   | { type: 'label-correction'; game: SquadGame; correction: { label: string; max: number | null } };
@@ -208,12 +231,16 @@ export interface GameCheck {
   guests: string[];
   /** The most people the game takes; 0 when it is not for a squad. */
   max: number;
+  /** Members who could host if they had Steam. Only when nobody else can. */
+  steam: string[];
 }
 
-/** Who can open the room: a member with the game, reached by everyone else who plays. */
+/** Who can open the room: a member with the game, reached by everyone else who plays (or, when they play on the host's screen, with Steam). */
 export function pickHost(state: SquadState, game: SquadGame, players: string[]): string | null {
   const able = state.members.filter((m) => {
-    if (m.guest || !players.includes(m.id) || !state.reports[m.id]?.games[game.key]?.have) return false;
+    const copy = state.reports[m.id]?.games[game.key];
+    if (m.guest || !players.includes(m.id) || !copy?.have) return false;
+    if (playsOnHost(game.console)) return copy.steam === 'setup' || copy.steam === 'ready';
     return players.every((p) => p === m.id || state.reports[p]?.reach.includes(m.id));
   });
   // The authority first (it is the squad's host on screen), then the leader, then by order of arrival.
@@ -226,15 +253,29 @@ export function checkGame(state: SquadState, game: SquadGame, info: PlayersInfo,
   const copy = (id: string) => state.reports[id]?.games[game.key];
   const cap = capabilityOf(game.console);
   const guests = state.members.filter((m) => m.guest && players.includes(m.id)).map((m) => m.id);
+  const host = pickHost(state, game, players);
+  const slow = (ids: string[]) =>
+    ids.flatMap((id) => {
+      const c = copy(id);
+      return c?.have && c.emulator !== 'ready' ? [{ id, state: c.emulator, percent: c.percent }] : [];
+    });
+  if (playsOnHost(game.console)) {
+    // One PC runs the game: what the others have does not matter.
+    const members = players.filter((id) => !guests.includes(id));
+    return {
+      missing: [], groups: [], guests: [], host, max: squadMax(game.console, info),
+      waiting: host ? [] : members.filter((id) => !copy(id)),
+      emulator: host ? slow([host]) : [],
+      steam: host ? [] : members.filter((id) => copy(id)?.have),
+    };
+  }
   return {
+    steam: [],
     missing: players.filter((id) => copy(id) && !copy(id)!.have),
     waiting: players.filter((id) => !copy(id)),
     groups: versionGroups(state, game, players),
-    emulator: players.flatMap((id) => {
-      const c = copy(id);
-      return c?.have && c.emulator !== 'ready' ? [{ id, state: c.emulator, percent: c.percent }] : [];
-    }),
-    host: pickHost(state, game, players),
+    emulator: slow(players),
+    host,
     guests: cap.guests === 'all' || !guests.length ? [] : cap.guests === 'duo' && players.length <= 2 ? [] : guests,
     max: squadMax(game.console, info),
   };
@@ -294,9 +335,10 @@ export function removeMember(state: SquadState, id: string, dropped = false): Re
   });
 }
 
-/** A round nobody is playing any more is over. */
+/** A round nobody is playing any more is over. On the host's screen, it is over when the host closes the game. */
 function settle(round: Round): Round | null {
-  return round.players.every((p) => round.out.includes(p)) ? null : round;
+  const needed = playsOnHost(round.game.console) ? [round.host] : round.players;
+  return needed.every((p) => round.out.includes(p)) ? null : round;
 }
 
 function addMember(state: SquadState, member: SquadMember): Result {
@@ -394,7 +436,7 @@ export function applyCommand(state: SquadState, from: string, guest: boolean, cm
         problem: null,
         round: {
           id: newId(), phase: 'waiting', game: s.game, by: from, without,
-          host: pickHost(state, s.game, players)!, players, left: COUNT_FROM, room: null, out: [],
+          host: pickHost(state, s.game, players)!, players, left: COUNT_FROM, room: null, out: [], stream: null,
         },
       });
     }
@@ -407,10 +449,16 @@ export function applyCommand(state: SquadState, from: string, guest: boolean, cm
 
     case 'launch-ready':
       if (!round || round.id !== cmd.round || round.host !== from || round.phase !== 'launching') return no('gone');
-      return bump(state, { round: { ...round, phase: 'playing', room: cmd.room } });
+      return bump(state, { round: { ...round, phase: 'playing', room: cmd.room, stream: playsOnHost(round.game.console) ? { stage: 'inviting', links: {}, sent: [], joined: [], others: 0 } : null } });
+    case 'stream': {
+      if (!round?.stream || round.id !== cmd.round || round.host !== from || round.phase !== 'playing') return no('gone');
+      if (JSON.stringify(round.stream) === JSON.stringify(cmd.stream)) return { ok: true, state };
+      return bump(state, { round: { ...round, stream: cmd.stream } });
+    }
     case 'launch-failed':
       if (!round || round.id !== cmd.round || !round.players.includes(from)) return no('gone');
-      if (from === round.host && round.phase === 'launching') {
+      // While waiting: the host's PC could not be prepared.
+      if (from === round.host && (round.phase === 'launching' || round.phase === 'waiting')) {
         return bump(state, { round: null, problem: { id: newId(), kind: 'launch', game: round.game, who: [from], detail: cmd.detail } });
       }
       return bump(state, {
@@ -440,6 +488,7 @@ export function problemWith(state: SquadState, s: Suggestion, without: string[],
   const players = state.members.filter((m) => !without.includes(m.id)).map((m) => m.id);
   const as = (kind: ProblemKind, who: string[] = [], more: Partial<Problem> = {}): Problem => ({ id, kind, game: s.game, who, ...more });
   if (!s.players.squad || check.max < 2) return as('solo');
+  if (playsOnHost(s.game.console) && !check.host && !check.waiting.length) return check.steam.length ? as('steam', check.steam) : as('no-host');
   if (check.missing.length) return as('missing', check.missing);
   if (check.groups.length > 1) return as('version', check.groups.slice(1).flatMap((g) => g.who), { groups: check.groups });
   if (players.length > check.max) return as('too-many', [], { max: check.max });
@@ -461,10 +510,11 @@ export function tick(state: SquadState, now: number, newId: () => string): Squad
   if (!round) return next;
   const step = (r: Round | null, problem = next.problem): SquadState => ({ ...next, round: r, problem, rev: next.rev + 1 });
   if (round.phase === 'waiting') {
-    const copies = round.players.map((id) => ({ id, e: next.reports[id]?.games[round.game.key]?.emulator }));
+    const onHost = playsOnHost(round.game.console);
+    const copies = (onHost ? [round.host] : round.players).map((id) => ({ id, e: next.reports[id]?.games[round.game.key]?.emulator, steam: next.reports[id]?.games[round.game.key]?.steam }));
     const failed = copies.filter((c) => c.e === 'failed').map((c) => c.id);
     if (failed.length) return step(null, { id: newId(), kind: 'emulator', game: round.game, who: failed });
-    if (copies.every((c) => c.e === 'ready')) return step({ ...round, phase: 'countdown', left: COUNT_FROM });
+    if (copies.every((c) => c.e === 'ready' && (!onHost || c.steam === 'ready'))) return step({ ...round, phase: 'countdown', left: COUNT_FROM });
   } else if (round.phase === 'countdown') {
     return step(round.left > 0 ? { ...round, left: round.left - 1 } : { ...round, phase: 'launching' });
   }
