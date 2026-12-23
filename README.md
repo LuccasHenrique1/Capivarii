@@ -27,6 +27,8 @@ O **Capivarii** junta os jogos dos seus emuladores numa tela só, com cara de vi
 
 Antes da contagem, ele confere se todos têm o jogo na mesma versão e prepara o emulador que faltar.
 
+Prefere assistir? O [vídeo do Capivarii](.github/readme/capivarii.mp4) mostra tudo em movimento.
+
 <p align="center">
   <img src=".github/readme/pcs.gif" width="100%" alt="Três telas do Capivarii, lado a lado, mostram a contagem e abrem o mesmo jogo juntas">
   <br><sub>Quem lidera, um membro e um convidado, ao mesmo tempo.</sub>
@@ -41,6 +43,13 @@ Antes da contagem, ele confere se todos têm o jogo na mesma versão e prepara o
 </p>
 
 Gire a caixa, veja o disco ou o cartucho e clique nele para jogar. Dá para usar controle, teclado ou mouse.
+
+## 📺 Wii U: uma pessoa abre, todo mundo joga
+
+No Wii U, só quem hospeda precisa ter o jogo. O Capivarii abre o Cemu pela Steam, e os amigos entram na tela dele pelo Remote Play Together, cada um com o próprio controle.
+
+1. **Quem hospeda** abre o jogo mais votado. Na primeira vez, o app pede para preparar a Steam.
+2. **Os amigos** clicam em **Abrir convite**. Sem conta na Steam, dá para entrar pelo app Steam Link.
 
 ## 🏷️ Cada jogo diz com quantos você joga
 
@@ -74,7 +83,7 @@ Veja quem está online, o que está jogando e chame com um clique. A conexão us
 O limite real é o do jogo. A etiqueta de cada um mostra o número.
 
 > [!NOTE]
-> O squad chegou na 0.4.0. Ele foi testado com várias cópias do app num PC só, e o teste entre dois PCs ainda está começando. O Wii U pela Steam chegou na 0.5.0 e ainda não passou por um teste com a Steam de verdade. Se algo falhar, [conte o que aconteceu](https://github.com/LuccasHenrique1/Capivarii/issues).
+> O squad e o Wii U são novidades da 0.4.0. O squad foi testado com várias cópias do app num PC só, e o teste entre dois PCs ainda está começando. O Wii U com os amigos é experimental: passou nos testes com uma Steam simulada, ainda não com a de verdade. Se algo falhar, [conte o que aconteceu](https://github.com/LuccasHenrique1/Capivarii/issues).
 
 <details>
 <summary><strong>Bom saber antes de marcar com a turma</strong></summary>
@@ -110,6 +119,10 @@ O limite real é o do jogo. A etiqueta de cada um mostra o número.
 
 1. Instale o Capivarii e cole o código.
 2. Entre com a sua conta e clique em **Accept** nas páginas que o app abrir.
+
+<p align="center">
+  <img src=".github/readme/setup.png" width="840" alt="Tela Preparando o online, com quatro passos: instalar o Tailscale, entrar com a conta, usar o convite e entrar no squad">
+</p>
 
 | | Membro | Convidado |
 | --- | --- | --- |
