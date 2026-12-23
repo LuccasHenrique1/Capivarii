@@ -12,6 +12,7 @@ const ptBR: Record<string, string> = {
   about_license_pdfjs: 'PDF.js (Apache-2.0)',
   about_license_tabler: 'Tabler Icons (MIT)',
   about_license_7zip: '7-Zip (LGPL-2.1)',
+  about_license_fzstd: 'fzstd (MIT)',
   accent_caramel: 'Caramelo',
 
   home_ts_on: 'Online',
@@ -103,6 +104,7 @@ const en: Record<string, string> = {
   about_license_pdfjs: 'PDF.js (Apache-2.0)',
   about_license_tabler: 'Tabler Icons (MIT)',
   about_license_7zip: '7-Zip (LGPL-2.1)',
+  about_license_fzstd: 'fzstd (MIT)',
   accent_caramel: 'Caramel',
 
   home_ts_on: 'Online',
