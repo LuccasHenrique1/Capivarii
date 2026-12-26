@@ -10,6 +10,13 @@ export function linuxConfigDir(exe: string | null | undefined, name: string): st
   return path.join(xdg && path.isAbsolute(xdg) ? xdg : path.join(os.homedir(), '.config'), name);
 }
 
+/** Where an emulator keeps its saves: ~/.local/share, or inside the sandbox. */
+export function linuxDataDir(exe: string, name: string): string {
+  if (exe.startsWith('flatpak ')) return path.join(os.homedir(), '.var', 'app', exe.trim().split(/\s+/).pop()!, 'data', name);
+  const xdg = process.env.XDG_DATA_HOME;
+  return path.join(xdg && path.isAbsolute(xdg) ? xdg : path.join(os.homedir(), '.local', 'share'), name);
+}
+
 /** Command lines of the running programs whose file name is one of `names` (lower case). */
 export function linuxProcesses(names: string[]): { pid: number; args: string[] }[] {
   const found: { pid: number; args: string[] }[] = [];

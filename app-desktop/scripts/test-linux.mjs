@@ -14,7 +14,7 @@ if (process.platform !== 'linux') {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capivarii-linux-'));
 const src = (f) => JSON.stringify(path.join(root, 'src/main', f));
-fs.writeFileSync(path.join(dir, 'entry.ts'), ['emulators/linuxPaths.ts', 'emulators/linuxControllers.ts', 'emulators/x11.ts', 'online/eden.ts', 'online/linuxSetup.ts', 'online/tailscale.ts', 'emulators/linuxPads.ts', 'emulators/cemuConfig.ts', 'steam/linuxClient.ts', 'steam/shortcuts.ts'].map((f) => `export * from ${src(f)};`).join('\n'));
+fs.writeFileSync(path.join(dir, 'entry.ts'), ['emulators/linuxPaths.ts', 'emulators/linuxControllers.ts', 'emulators/x11.ts', 'online/eden.ts', 'online/linuxSetup.ts', 'online/tailscale.ts', 'emulators/linuxPads.ts', 'emulators/gameExit.ts', 'emulators/cemuConfig.ts', 'steam/linuxClient.ts', 'steam/shortcuts.ts'].map((f) => `export * from ${src(f)};`).join('\n'));
 await build({ entryPoints: [path.join(dir, 'entry.ts')], bundle: true, platform: 'node', format: 'esm', outfile: path.join(dir, 'bundle.mjs'), logLevel: 'error' });
 const m = await import(pathToFileURL(path.join(dir, 'bundle.mjs')).href);
 
@@ -138,6 +138,14 @@ fs.rmSync(profile(2));
 m.configureCemu('/opt/cemu.AppImage', false);
 check("Cemu: once the user changed one, all stay", [fs.readFileSync(profile(1), 'utf8'), fs.existsSync(profile(2))], ['mine', false]);
 delete process.env.XDG_CONFIG_HOME;
+
+// --- Saving before leaving ---
+process.env.XDG_DATA_HOME = path.join(dir, 'data');
+const plan = (c, exe) => m.savePlan(c, exe, '/jogos/x.rom', '/docs')?.dirs;
+check('Dolphin and Azahar: states where they keep them', [plan('GameCube', '/a/dolphin.AppImage'), plan('3DS', '/a/azahar.AppImage')], [[path.join(dir, 'data/dolphin-emu/StateSaves')], [path.join(dir, 'data/azahar-emu/states')]]);
+check('Flatpak Dolphin: inside its own folder', plan('Wii', 'flatpak run org.DolphinEmu.dolphin-emu'), [path.join(os.homedir(), '.var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/StateSaves')]);
+check('mGBA and melonDS: next to the game', [plan('GBA', '/a/mgba')[0], plan('DS', '/a/melonDS')[0]], ['/jogos', '/jogos']);
+check('without X11 nothing is pressed', await (async () => { const d = process.env.DISPLAY; delete process.env.DISPLAY; const r = await m.pressX11([1], ['F8']); if (d) process.env.DISPLAY = d; return r; })(), 'error');
 
 // --- Running programs ---
 const fake = path.join(dir, 'Eden-Test.AppImage');
