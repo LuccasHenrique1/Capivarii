@@ -70,7 +70,9 @@ O app usa um fork: **[Casual-Gamer8001/RemotePlayWhatever](https://github.com/Ca
 | Controles no Cemu | Não há XInput. O Cemu acha cada um pelo GUID do SDL, que leva um CRC do nome. A Steam chama os dela de `Microsoft X-Box 360 pad 0`, `1`… (28de:11ff) |
 | Steam em Flatpak | Não funciona: o RemotePlayWhatever não alcança ela |
 
-Conferido com controles virtuais: o GUID calculado é igual ao do SDL, e o Cemu 2.6 abriu todos. Falta conferir, com a Steam de verdade, o nome dos controles dos amigos.
+Os controles deste PC só viram controles da Steam se o Steam Input estiver ligado para eles. Se não, o primeiro que ela cria já é o do primeiro amigo. O app olha isso logo depois de abrir o jogo, antes dos convites. Se a ordem dos jogadores estiver errada, corrige, reabre o jogo uma vez e lembra.
+
+Testado com a Steam de verdade em 26/12/2026, no CachyOS: ela aceitou o atalho, abriu o Cemu com a sobreposição, o RemotePlayWhatever enxergou o jogo, e ele fechou pelo Capivarii. Com controles virtuais, o GUID calculado é igual ao do SDL. Falta um amigo de verdade: o convite, e o nome do controle dele.
 
 ## Parsec (plano B)
 

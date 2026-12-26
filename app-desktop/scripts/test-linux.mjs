@@ -124,7 +124,15 @@ check('SDL identity, without the checksum of the name', m.sdlGuid(pads[0]).repla
 process.env.XDG_CONFIG_HOME = path.join(dir, 'cemucfg');
 m.configureCemu('/opt/cemu.AppImage', false);
 const profile = (i) => path.join(dir, 'cemucfg/Cemu/controllerProfiles', `controller${i}.xml`);
-check('Cemu: four players on SDL', [0, 1, 2, 3].map((i) => fs.readFileSync(profile(i), 'utf8').includes(`<uuid>0_${m.sdlGuid(m.steamPad(i))}</uuid>`)), [true, true, true, true]);
+const who = (own, copies) => m.cemuPlayers(own, copies).map((l) => l.map((p) => (m.isSteamPad(p) ? `steam${p.name.slice(-1)}` : `own${p.twin}`)).join('+'));
+const X = pads[0];
+check('Cemu: my controller first, the friends after it', who([X], false), ['own0', 'steam0', 'steam1', 'steam2']);
+check('Cemu: Steam copies mine, so its first one is me', who([X], true), ['own0+steam0', 'steam1', 'steam2', 'steam3']);
+check('Cemu: two equal controllers are two players', who([X, X], false), ['own0', 'own1', 'steam0', 'steam1']);
+check('Cemu: four profiles on SDL', [0, 1, 2, 3].every((i) => fs.readFileSync(profile(i), 'utf8').includes('SDLController')));
+check('Cemu: as expected, nothing to correct', m.correctSteamPads('/opt/cemu.AppImage', [X]), false);
+check('Cemu: Steam copies them after all: corrected once', [m.correctSteamPads('/opt/cemu.AppImage', [X, m.steamPad(0)]), m.correctSteamPads('/opt/cemu.AppImage', [X, m.steamPad(0)])], [true, false]);
+check('Cemu: nothing plugged in teaches nothing', m.correctSteamPads('/opt/cemu.AppImage', []), false);
 fs.writeFileSync(profile(1), 'mine');
 fs.rmSync(profile(2));
 m.configureCemu('/opt/cemu.AppImage', false);

@@ -6,10 +6,10 @@ import { EventEmitter } from 'node:events';
 import { app } from 'electron';
 import { EmulatorDownloader } from './downloader.js';
 import { addPcsx2Gamepad, pcsx2WindowsDataDir, saveOnClose } from './pcsx2Config.js';
-import { cemuArgs, configureCemu } from './cemuConfig.js';
+import { cemuArgs, configureCemu, correctSteamPads } from './cemuConfig.js';
 import { configureDolphin, configureMelonDs, configureMgba } from './linuxControllers.js';
 import { AZAHAR_QUIET, azaharConfigPath, EDEN_QUIET, edenConfigPath, isEdenExe, quietQtSettings } from '../online/eden.js';
-import { linuxConfigDir, linuxPrograms, linuxProcessTree, emulatorEnv } from './linuxPaths.js';
+import { linuxConfigDir, linuxProcesses, linuxPrograms, linuxProcessTree, emulatorEnv } from './linuxPaths.js';
 import { askToClose, savePlan, saveState } from './gameExit.js';
 
 export interface EmulatorInfo {
@@ -134,11 +134,32 @@ export class EmulatorManager {
     );
   }
 
+  private static async wrongPads(exe: string): Promise<boolean> {
+    await new Promise((r) => setTimeout(r, 2500)); // Steam makes its controllers as the game starts
+    try {
+      return correctSteamPads(exe);
+    } catch (err) {
+      console.warn('Cemu controllers:', err);
+      return false;
+    }
+  }
+
+  /** Closes a program Steam opened and waits until Steam also knows it is over: it would not open it again before. */
+  private static async endOpened(pid: number): Promise<void> {
+    const over = () => !linuxProcesses(['reaper']).some((p) => p.args.includes('SteamLaunch')) && !fs.existsSync(`/proc/${pid}`);
+    for (let i = 0; i < 30 && !over(); i++) {
+      if (i === 0 || i === 12) await askToClose(pid);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    if (fs.existsSync(`/proc/${pid}`)) for (const p of linuxProcessTree(pid)) try { process.kill(p, 'SIGKILL'); } catch {}
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+
   /**
    * A game that another program (Steam) opens: `open` asks for it, and the emulator that shows up is followed like one
    * started here. false: nothing showed up.
    */
-  static async openThrough(game: Omit<ActiveGame, 'pid'>, open: () => void, waitMs = 90_000): Promise<boolean> {
+  static async openThrough(game: Omit<ActiveGame, 'pid'>, open: () => void, waitMs = 90_000, again = false): Promise<boolean> {
     const before = new Set(await this.running(game.exe));
     open();
     const until = Date.now() + waitMs;
@@ -147,6 +168,11 @@ export class EmulatorManager {
       if (Date.now() > until) return false;
       await new Promise((r) => setTimeout(r, 700));
       pid = (await this.running(game.exe)).find((p) => !before.has(p)) || 0;
+    }
+    if (process.platform === 'linux' && game.console === 'WiiU' && !again && (await this.wrongPads(game.exe))) {
+      // Open it once more, before anyone is told the game is on.
+      await this.endOpened(pid);
+      return this.openThrough(game, open, waitMs, true);
     }
     const child = Object.assign(new EventEmitter(), {
       pid,
