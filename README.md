@@ -3,14 +3,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LuccasHenrique1/Capivarii/releases/latest"><img src=".github/readme/btn-baixar.png" height="54" alt="Baixar para Windows"></a>
+  <a href="https://github.com/LuccasHenrique1/Capivarii/releases/latest"><img src=".github/readme/btn-baixar.png" height="54" alt="Baixar"></a>
   &nbsp;
   <a href="https://cdn.jsdelivr.net/gh/LuccasHenrique1/Capivarii@v0.4.0/.github/readme/capivarii.mp4"><img src=".github/readme/btn-video.png" height="54" alt="Ver o vídeo"></a>
 </p>
 
 <p align="center">
   <strong>Português</strong> · <a href="README.en.md">English</a><br>
-  <sub>Grátis · código aberto · Windows 10 e 11 · sem anúncios</sub>
+  <sub>Grátis · código aberto · Windows 10 e 11 · Linux · sem anúncios</sub>
 </p>
 
 O **Capivarii** junta os jogos dos seus emuladores numa tela só, com cara de videogame. E, quando a turma aparece, abre o mesmo jogo no PC de todo mundo.
@@ -65,7 +65,7 @@ A etiqueta mostra o que funciona pelo Capivarii, não o que a caixa promete. Se 
   <img src=".github/readme/amigos.png" width="840" alt="Tela de Amigos com quem está online, convites enviados e vagas da rede">
 </p>
 
-Veja quem está online, o que está jogando e chame com um clique. A conexão usa o [Tailscale](https://tailscale.com), que o Capivarii instala e configura para você.
+Veja quem está online, o que está jogando e chame com um clique. A conexão usa o [Tailscale](https://tailscale.com), que o Capivarii instala e configura para você. No Linux, ele mostra o comando para instalar.
 
 ## 🎮 O que dá para jogar
 
@@ -83,7 +83,7 @@ Veja quem está online, o que está jogando e chame com um clique. A conexão us
 O limite real é o do jogo. A etiqueta de cada um mostra o número.
 
 > [!NOTE]
-> O squad e o Wii U são novidades da 0.4.0. O squad foi testado com várias cópias do app num PC só, e o teste entre dois PCs ainda está começando. O Wii U com os amigos é experimental: passou nos testes com uma Steam simulada, ainda não com a de verdade. Se algo falhar, [conte o que aconteceu](https://github.com/LuccasHenrique1/Capivarii/issues).
+> O squad e o Wii U são novidades da 0.4.0. O squad foi testado com várias cópias do app num PC só, e o teste entre dois PCs ainda está começando. O Wii U com os amigos é experimental: no Linux, a Steam de verdade já abriu o jogo pelo app, mas o convite a um amigo ainda não foi testado. A versão para Linux também é nova. Se algo falhar, [conte o que aconteceu](https://github.com/LuccasHenrique1/Capivarii/issues).
 
 <details>
 <summary><strong>Bom saber antes de marcar com a turma</strong></summary>
@@ -94,16 +94,45 @@ O limite real é o do jogo. A etiqueta de cada um mostra o número.
 - **O Eden e o Cemu não têm save state**, e o PPSSPP não salva assim enquanto está conectado. O Capivarii avisa para você salvar no próprio jogo.
 - **Convidados não jogam PSP**, porque os PCs precisam falar direto entre si.
 - **O PS2 não tem online** no PCSX2 oficial.
+- **Dolphin entre Linux e Windows:** o app baixa versões diferentes em cada sistema, e o netplay costuma exigir a mesma. Combinem uma e escolham o arquivo em **Configurações › Emuladores**.
 
 </details>
 
 ## 💾 Instalar
+
+### Windows
 
 1. Abra a [página da versão mais recente](https://github.com/LuccasHenrique1/Capivarii/releases/latest) e baixe **um** arquivo:
    - **Setup**: instala no PC, com atalhos.
    - **Portable**: abre direto, sem instalar.
 2. Se aparecer **"O Windows protegeu o computador"**, clique em **Mais informações → Executar assim mesmo**. O aviso existe porque o app não tem assinatura digital.
 3. Escolha a pasta dos seus jogos. Eles ficam onde estão.
+
+### Linux
+
+Para PCs de 64 bits (x86-64). Na [mesma página](https://github.com/LuccasHenrique1/Capivarii/releases/latest), baixe **um** arquivo:
+
+- **AppImage**: abre em qualquer distribuição e se atualiza sozinho. Dê permissão e abra:
+
+  ```bash
+  chmod +x Capivarii-*.AppImage
+  ./Capivarii-*.AppImage
+  ```
+
+- **.deb**: para Debian, Ubuntu e derivados.
+- **.tar.gz**: extraia e abra o `capivarii`.
+
+Se o AppImage reclamar de **FUSE**, instale o `libfuse2` (no Ubuntu 24.04 ou mais novo, `libfuse2t64`) ou use o `.deb`.
+
+<details>
+<summary><strong>Bom saber no Linux</strong></summary>
+
+- **Wayland:** os emuladores abrem pelo XWayland, que já vem na maioria dos sistemas. É por ele que o app salva, fecha o jogo e ouve o <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Home</kbd>.
+- **Chaveiro:** o convite e o token da rede ficam no chaveiro do sistema (gnome-keyring ou KWallet). Sem um deles, o app não consegue guardá-los.
+- **Seus controles ficam como estão:** o app só configura um emulador que ainda não tem configuração.
+- **Steam em Flatpak não serve** para o Wii U com os amigos. Use a da distribuição.
+
+</details>
 
 > [!IMPORTANT]
 > O Capivarii **não inclui jogos, BIOS nem chaves**, e não mostra onde baixar. Use só cópias que você tem o direito de usar.
@@ -131,7 +160,7 @@ O limite real é o do jogo. A etiqueta de cada um mostra o número.
 | Lidera o squad | ✅ | ✅ |
 | Hospeda o jogo | ✅ | Um membro hospeda |
 
-O token de quem cuida da rede vence em até 90 dias. O Capivarii avisa antes e o guarda protegido pelo Windows.
+O token de quem cuida da rede vence em até 90 dias. O Capivarii avisa antes e o guarda protegido pelo sistema.
 
 ## ⌨️ Atalhos
 

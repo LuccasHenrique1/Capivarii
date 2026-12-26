@@ -96,5 +96,14 @@ export function outsideEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Process
 export function emulatorEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   if (process.platform !== 'linux') return env;
   const x11 = env.DISPLAY ? { QT_QPA_PLATFORM: 'xcb', SDL_VIDEODRIVER: 'x11', SDL_VIDEO_DRIVER: 'x11', GDK_BACKEND: 'x11' } : {};
-  return { ...outsideEnv(env), ...x11, DISABLE_AUTO_UPDATES: '1' };
+  return { ...outsideEnv(env), ...x11, DISABLE_AUTO_UPDATES: '1', ...(hasFuse2() ? {} : { APPIMAGE_EXTRACT_AND_RUN: '1' }) };
+}
+
+/**
+ * Older AppImages (mGBA, melonDS…) need libfuse.so.2, which Ubuntu and others no longer install. Without it they can
+ * still unpack themselves to a temporary folder on each start: slower, but they open.
+ */
+function hasFuse2(): boolean {
+  const dirs = ['/usr/lib', '/usr/lib64', '/lib', '/lib64', '/usr/lib/x86_64-linux-gnu', '/lib/x86_64-linux-gnu', '/usr/lib/aarch64-linux-gnu'];
+  return dirs.some((d) => fs.existsSync(path.join(d, 'libfuse.so.2')));
 }

@@ -1,6 +1,6 @@
 # Capivarii (desktop)
 
-Capivarii é um front-end de emuladores para Windows (e Linux/macOS), com o squad para jogar com os amigos. Em português do Brasil e inglês.
+Capivarii é um front-end de emuladores para Windows e Linux, com o squad para jogar com os amigos. Em português do Brasil e inglês.
 
 **Capivarii é baseado no [Emufii](https://github.com/jojodogm-ctrl/emufii), de jojodogm-ctrl e colaboradores, e na versão desktop de [Noobiez16](https://github.com/Noobiez16).**
 
@@ -22,7 +22,7 @@ Para saber o que o app faz, com imagens, veja o [README principal](../README.md)
 | `scripts` | Build, testes e o modo de teste com várias cópias |
 | `docs` | [Protocolo do squad](docs/protocolo-squad.md), [teste do online](docs/teste-online.md) e o que foi confirmado na documentação ([etapa 5](docs/etapa-5-confirmado.md), [etapa 6](docs/etapa-6-confirmado.md)) |
 
-Os dados do usuário ficam em `%APPDATA%\Capivarii` e os emuladores baixados em `%LOCALAPPDATA%\Capivarii\emulators`. O app não fala com os servidores do Emufii: o online é direto entre os PCs, pelo Tailscale.
+Os dados do usuário ficam em `%APPDATA%\Capivarii` e os emuladores baixados em `%LOCALAPPDATA%\Capivarii\emulators`. No Linux, em `~/.config/Capivarii` e `~/.config/capivarii/emulators`. O app não fala com os servidores do Emufii: o online é direto entre os PCs, pelo Tailscale.
 
 ## Testes
 
@@ -47,7 +47,10 @@ Requer Node 20+ e npm. A estante 3D é compilada a partir do código compartilha
 npm ci
 npm run build:stage   # gera src/renderer/vendor/emufii-stage.js e copia as licenças dos modelos
 npm run dist:win      # instalador NSIS e .exe portátil em release/
+npm run dist:linux    # AppImage, .deb e .tar.gz (x64) em release/
 ```
+
+Com o Node 26, o `npm ci` pode terminar sem extrair o Electron 33 e sem avisar. Se o `npm start` disser "Electron failed to install correctly", use o Node 20 ou 22.
 
 `npm run build` e `npm run dist:win` rodam `build:stage` sozinhos quando o arquivo da estante não existe. O ícone (um "C" escuro num quadrado caramelo com orelhinhas) é gerado por `node scripts/make-icons.mjs`.
 

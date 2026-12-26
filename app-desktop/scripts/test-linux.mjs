@@ -2,6 +2,7 @@
 // AppImage and finding running programs. No emulator is needed. Run: npm run test:linux
 import { build } from 'esbuild';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,7 +15,7 @@ if (process.platform !== 'linux') {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capivarii-linux-'));
 const src = (f) => JSON.stringify(path.join(root, 'src/main', f));
-fs.writeFileSync(path.join(dir, 'entry.ts'), ['emulators/linuxPaths.ts', 'emulators/linuxControllers.ts', 'emulators/x11.ts', 'online/eden.ts', 'online/linuxSetup.ts', 'online/tailscale.ts', 'emulators/linuxPads.ts', 'emulators/gameExit.ts', 'emulators/cemuConfig.ts', 'steam/linuxClient.ts', 'steam/shortcuts.ts'].map((f) => `export * from ${src(f)};`).join('\n'));
+fs.writeFileSync(path.join(dir, 'entry.ts'), ['emulators/linuxPaths.ts', 'emulators/linuxControllers.ts', 'emulators/x11.ts', 'online/eden.ts', 'online/linuxSetup.ts', 'online/tailscale.ts', 'emulators/linuxPads.ts', 'emulators/gameExit.ts', 'emulators/cemuConfig.ts', 'steam/linuxClient.ts', 'steam/shortcuts.ts', 'linuxUpdate.ts'].map((f) => `export * from ${src(f)};`).join('\n'));
 await build({ entryPoints: [path.join(dir, 'entry.ts')], bundle: true, platform: 'node', format: 'esm', outfile: path.join(dir, 'bundle.mjs'), logLevel: 'error' });
 const m = await import(pathToFileURL(path.join(dir, 'bundle.mjs')).href);
 
@@ -47,6 +48,20 @@ check('outside an AppImage nothing changes', m.outsideEnv({ PATH: '/usr/bin', LD
 const started = m.emulatorEnv({ DISPLAY: ':0', QT_QPA_PLATFORM: 'wayland', PATH: '/usr/bin' });
 check('emulators run on the X11 side, without update questions', [started.QT_QPA_PLATFORM, started.SDL_VIDEODRIVER, started.DISABLE_AUTO_UPDATES, started.PATH], ['xcb', 'x11', '1', '/usr/bin']);
 check('without X11 the display is left alone', m.emulatorEnv({ QT_QPA_PLATFORM: 'wayland' }).QT_QPA_PLATFORM, 'wayland');
+
+// --- Updates ---
+const files = ['Capivarii-Setup-0.5.0-x64.exe', 'Capivarii-0.5.0-arm64.AppImage', 'Capivarii-0.5.0-x86_64.AppImage', 'Capivarii-0.5.0-amd64.deb', 'Capivarii-0.5.0-x64.tar.gz'].map((name) => ({ name }));
+check('each copy updates to its own kind', [['appimage', 'x64'], ['appimage', 'arm64'], ['deb', 'x64'], ['deb', 'arm64'], [null, 'x64']].map(([k, a]) => m.pickLinuxAsset(files, k, a)?.name ?? null), ['Capivarii-0.5.0-x86_64.AppImage', 'Capivarii-0.5.0-arm64.AppImage', 'Capivarii-0.5.0-amd64.deb', null, null]);
+check('which kind this copy is', [m.linuxKind({ APPIMAGE: '/a' }, '/nowhere'), m.linuxKind({}, '/nowhere'), m.linuxKind({}, '/etc/passwd')], ['appimage', null, 'deb']);
+const appImage = path.join(dir, 'Capivarii.AppImage');
+fs.writeFileSync(appImage, 'old');
+const fresh = m.besideAppImage({ APPIMAGE: appImage });
+fs.writeFileSync(fresh, 'new');
+const digest = `sha256:${createHash('sha256').update('new').digest('hex')}`;
+check('a download that is not the release is refused', [await m.checkDigest(fresh, digest).then(() => 'ok'), await m.checkDigest(fresh, `sha256:${'0'.repeat(64)}`).catch(() => 'refused')], ['ok', 'refused']);
+m.putInPlace(fresh, appImage);
+check('the new AppImage takes the old name and can run', [fs.readFileSync(appImage, 'utf8'), (fs.statSync(appImage).mode & 0o111) > 0, fs.existsSync(fresh)], ['new', true, false]);
+check('a folder of someone else: not in place', m.besideAppImage({ APPIMAGE: '/usr/bin/env' }), null);
 
 // --- Eden and Azahar: questions ---
 const qt = path.join(dir, 'qt', 'qt-config.ini');
