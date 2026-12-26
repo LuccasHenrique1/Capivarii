@@ -239,7 +239,7 @@ export class Storage {
         settings.hiddenConsoles = [...settings.hiddenConsoles, 'GBA'];
       }
       const { DS: dsPath, ...otherPaths } = settings.customEmulatorPaths;
-      if (dsPath && !otherPaths.GBA && /^mgba/i.test(path.basename(dsPath))) {
+      if (dsPath && !otherPaths.GBA && /^mgba/i.test(path.win32.basename(dsPath))) {
         settings.customEmulatorPaths = { ...otherPaths, GBA: dsPath };
       }
     }

@@ -25,6 +25,7 @@
     "test:squad": "node scripts/test-squad.mjs",
     "test:steam": "node scripts/test-steam.mjs",
     "test:library": "node scripts/test-library.mjs",
+    "test:linux": "node scripts/test-linux.mjs",
     "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/preload/index.cjs --external:electron",
     "build:renderer": "node scripts/build-renderer.js",
     "build": "npm run build:stage:if-missing && npm run build:main && npm run build:preload && npm run build:renderer",

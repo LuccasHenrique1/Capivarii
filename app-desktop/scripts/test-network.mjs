@@ -25,7 +25,8 @@ await build({
   format: 'cjs',
   outfile: path.join(dir, 'service.cjs'),
   alias: { electron: path.join(dir, 'electron.cjs') },
-  define: { __CAPIVARII_DEV__: 'false' },
+  // Pretend to be Windows everywhere: this is about the networks, and the pretend install lives in ProgramFiles.
+  define: { __CAPIVARII_DEV__: 'false', 'process.platform': '"win32"' },
   plugins: [{ name: 'fake-cp', setup: (b) => b.onResolve({ filter: /^(node:)?child_process$/ }, () => ({ path: fake, external: true })) }],
   logLevel: 'error',
 });

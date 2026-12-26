@@ -26,6 +26,15 @@ if (__CAPIVARII_DEV__ && process.env.CAPIVARII_USER_DATA) {
     app.setPath('downloads', path.join(process.env.USERPROFILE, 'Downloads'));
   }
 }
+// Chromium only looks for the system keyring on desktops it knows. On the others (Hyprland, Sway…) it gives up, and the
+// invitation and the network token could not be kept: ask for the Secret Service by name there.
+if (
+  process.platform === 'linux' &&
+  !app.commandLine.hasSwitch('password-store') &&
+  !/gnome|kde|unity|cinnamon|xfce|pantheon|deepin|ukui/i.test(process.env.XDG_CURRENT_DESKTOP || '')
+) {
+  app.commandLine.appendSwitch('password-store', 'gnome-libsecret');
+}
 /** Dev builds only: "x,y,width,height" for the window (scripts/duo.mjs puts the apps side by side). */
 const testWindow = __CAPIVARII_DEV__ ? (process.env.CAPIVARII_TEST_WINDOW || '').split(',').map(Number) : [];
 if (process.platform === 'win32') app.setAppUserModelId('io.github.luccashenrique1.capivarii');

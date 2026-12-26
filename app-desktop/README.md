@@ -34,6 +34,7 @@ npm run test:network
 npm run test:library
 npm run test:players
 npm run test:invites
+npm run test:linux
 ```
 
 Para abrir várias cópias num PC só, com rede e jogos simulados, siga [docs/teste-online.md](docs/teste-online.md).

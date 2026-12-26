@@ -7,6 +7,8 @@ import { app } from 'electron';
 import { EmulatorDownloader } from './downloader.js';
 import { addPcsx2Gamepad, pcsx2WindowsDataDir, saveOnClose } from './pcsx2Config.js';
 import { cemuArgs, configureCemu } from './cemuConfig.js';
+import { configureDolphin, configureMelonDs, configureMgba } from './linuxControllers.js';
+import { linuxConfigDir, linuxProcessTree } from './linuxPaths.js';
 import { askToClose, savePlan, saveState } from './gameExit.js';
 
 export interface EmulatorInfo {
@@ -66,7 +68,8 @@ export class EmulatorManager {
     const game = this.active;
     if (!game) return true;
     const plan = savePlan(game.console, game.exe, game.romPath, app.getPath('documents'));
-    if (plan === 'on-close') return true;
+    // On Linux nobody checked yet that PCSX2 saves when it is asked to close: do not promise it.
+    if (plan === 'on-close') return process.platform !== 'linux';
     return !!plan && saveState(plan, game.pid);
   }
 
@@ -82,7 +85,7 @@ export class EmulatorManager {
     await askToClose(child.pid);
     if (await wait(4000)) return;
     this.killActiveGame();
-    await wait(2000);
+    await wait(process.platform === 'linux' ? 6000 : 2000);
   }
 
   static setOnGameExit(cb: () => void) {
@@ -91,14 +94,31 @@ export class EmulatorManager {
 
   static killActiveGame(quiet = false) {
     if (this.activeChild && !this.activeChild.killed) {
-      try {
-        this.activeChild.kill();
-      } catch {}
+      this.endProcess(this.activeChild);
       this.activeChild = null;
       this.active = null;
       // The 'exit' event finds another child (or none) and stays quiet, so say it here.
       if (!quiet) this.onExitCallback?.();
     }
+  }
+
+  /** Azahar and melonDS may ignore the request to end on Linux, and would stay open behind the app. */
+  private static endProcess(child: any) {
+    const tree = process.platform === 'linux' && child.pid ? linuxProcessTree(child.pid) : [];
+    let gone = false;
+    child.once?.('exit', () => (gone = true));
+    try {
+      child.kill();
+    } catch {}
+    if (!tree.length) return;
+    setTimeout(() => {
+      if (gone) return;
+      for (const pid of tree.reverse()) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {}
+      }
+    }, 5000);
   }
 
   /** Process ids of a program, by its file name. */
@@ -213,11 +233,11 @@ export class EmulatorManager {
     };
   }
 
-  static getPpssppMemstickDir(): string {
+  static getPpssppMemstickDir(exe?: string | null): string {
     const platform = os.platform();
     const home = os.homedir();
     if (platform === 'linux') {
-      return path.join(home, '.config', 'ppsspp', 'PSP');
+      return path.join(linuxConfigDir(exe, 'ppsspp'), 'PSP');
     } else if (platform === 'win32') {
       const docs = process.env.USERPROFILE
         ? path.join(process.env.USERPROFILE, 'Documents', 'PPSSPP', 'PSP')
@@ -228,8 +248,8 @@ export class EmulatorManager {
     }
   }
 
-  static async configurePpsspp(discId: string, onlineHostIp?: string | null, isHost = false): Promise<string | null> {
-    const memstickDir = this.getPpssppMemstickDir();
+  static async configurePpsspp(discId: string, onlineHostIp?: string | null, isHost = false, exe?: string | null): Promise<string | null> {
+    const memstickDir = this.getPpssppMemstickDir(exe);
     const systemDir = path.join(memstickDir, 'SYSTEM');
     try {
       fs.mkdirSync(systemDir, { recursive: true });
@@ -307,13 +327,11 @@ export class EmulatorManager {
     };
   }
 
-  static getPcsx2ConfigDir(): string {
+  static getPcsx2ConfigDir(exe?: string | null): string {
     const platform = os.platform();
     const home = os.homedir();
     if (platform === 'linux') {
-      const flatpakDir = path.join(home, '.var', 'app', 'net.pcsx2.PCSX2', 'config', 'PCSX2');
-      if (fs.existsSync(flatpakDir)) return flatpakDir;
-      return path.join(home, '.config', 'PCSX2');
+      return linuxConfigDir(exe, 'PCSX2');
     } else if (platform === 'win32') {
       const appdata = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
       return path.join(appdata, 'PCSX2');
@@ -328,9 +346,10 @@ export class EmulatorManager {
     isHost: boolean,
     code: string,
     appResourceDir?: string,
-    onlineHostIp?: string | null
+    onlineHostIp?: string | null,
+    exe?: string | null
   ): Promise<string | null> {
-    const configDir = this.getPcsx2ConfigDir();
+    const configDir = this.getPcsx2ConfigDir(exe);
     const gamesettingsDir = path.join(configDir, 'inis', 'gamesettings');
     const memcardsDir = path.join(configDir, 'memcards');
 
@@ -568,227 +587,20 @@ export class EmulatorManager {
     return null;
   }
 
-  static configureDolphinControllers(gamepadName?: string | null): void {
+  /** Linux only: elsewhere these emulators read other folders. A failure here is no reason not to open the game. */
+  private static firstSettings(write: () => void): void {
+    if (process.platform !== 'linux') return;
     try {
-      const dolphinDir = path.join(os.homedir(), '.config', 'dolphin-emu');
-      fs.mkdirSync(dolphinDir, { recursive: true });
-
-      // 1. Configure Dolphin.ini with [Controls] and [Core] to activate Emulated Wiimote and GCPad
-      const dolphinIniPath = path.join(dolphinDir, 'Dolphin.ini');
-      let dolphinIni = fs.existsSync(dolphinIniPath) ? fs.readFileSync(dolphinIniPath, 'utf8') : '';
-
-      const controlsBlock = [
-        '[Controls]',
-        'WiimoteSource0 = 1',
-        'WiimoteSource1 = 0',
-        'WiimoteSource2 = 0',
-        'WiimoteSource3 = 0',
-        'PadType0 = 6',
-        'PadType1 = 0',
-        'PadType2 = 0',
-        'PadType3 = 0',
-      ].join('\n');
-
-      if (dolphinIni.includes('[Controls]')) {
-        dolphinIni = dolphinIni.replace(/\[Controls\][\s\S]*?(?=\n\[|$)/, controlsBlock);
-      } else {
-        dolphinIni = dolphinIni.trim() + '\n\n' + controlsBlock + '\n';
-      }
-
-      if (dolphinIni.includes('[Core]')) {
-        if (!dolphinIni.includes('CPUThread')) {
-          dolphinIni = dolphinIni.replace('[Core]', '[Core]\nCPUThread = True\nFastmem = True\nDSPHLE = True\nSyncGPU = False');
-        }
-        if (!dolphinIni.includes('WiimoteSource0')) {
-          dolphinIni = dolphinIni.replace('[Core]', '[Core]\nWiimoteSource0 = 1\nSIDevice0 = 6');
-        }
-      } else {
-        dolphinIni += '\n[Core]\nCPUThread = True\nFastmem = True\nDSPHLE = True\nSyncGPU = False\nWiimoteSource0 = 1\nSIDevice0 = 6\n';
-      }
-
-      fs.writeFileSync(dolphinIniPath, dolphinIni, 'utf8');
-
-      // 1b. GFX.ini performance optimization (Asynchronous Ubershaders for 60 FPS without shader stutter)
-      const gfxIniPath = path.join(dolphinDir, 'GFX.ini');
-      let gfxIni = fs.existsSync(gfxIniPath) ? fs.readFileSync(gfxIniPath, 'utf8') : '';
-      if (!gfxIni.includes('[Settings]')) {
-        gfxIni += '\n[Settings]\nShaderCompilationMode = 2\nWaitForShadersBeforeStarting = False\n';
-        fs.writeFileSync(gfxIniPath, gfxIni, 'utf8');
-      } else if (!gfxIni.includes('ShaderCompilationMode')) {
-        gfxIni = gfxIni.replace('[Settings]', '[Settings]\nShaderCompilationMode = 2\nWaitForShadersBeforeStarting = False');
-        fs.writeFileSync(gfxIniPath, gfxIni, 'utf8');
-      }
-
-      const devName = gamepadName || 'StadiaP6KS-64d4';
-      const evdevDevice = `evdev/0/${devName}`;
-
-      // 2. WiimoteNew.ini
-      const wiimotePath = path.join(dolphinDir, 'WiimoteNew.ini');
-      const wiimoteContent = [
-        '[Wiimote1]',
-        `Device = ${evdevDevice}`,
-        'Buttons/A = `SOUTH` | `Button A` | `Button 3` | `Button 0` | `Click 1` | A',
-        'Buttons/B = `EAST` | `Button B` | `Trigger R` | `Right Shoulder` | `TR` | `Button 4` | `Button 1` | `Click 3` | B',
-        'Buttons/1 = `WEST` | `Button X` | `Button 6` | `Button 2` | `1` | X',
-        'Buttons/2 = `NORTH` | `Button Y` | `Button 5` | `Button 3` | `2` | Y',
-        'Buttons/- = `SELECT` | `Back` | `Button 6` | `Select` | Q',
-        'Buttons/+ = `START` | `Start` | `Button 7` | E',
-        'Buttons/Home = `MODE` | `Guide` | Return',
-        'D-Pad/Up = `Axis 1-` | `Axis 7-` | `BtnDPadUp` | `DPad Up` | Up',
-        'D-Pad/Down = `Axis 1+` | `Axis 7+` | `BtnDPadDown` | `DPad Down` | Down',
-        'D-Pad/Left = `Axis 0-` | `Axis 6-` | `BtnDPadLeft` | `DPad Left` | Left',
-        'D-Pad/Right = `Axis 0+` | `Axis 6+` | `BtnDPadRight` | `DPad Right` | Right',
-        'IR/Up = `Axis 4-` | `Right Y-` | `Cursor Y-`',
-        'IR/Down = `Axis 4+` | `Right Y+` | `Cursor Y+`',
-        'IR/Left = `Axis 3-` | `Right X-` | `Cursor X-`',
-        'IR/Right = `Axis 3+` | `Right X+` | `Cursor X+`',
-        'Shake/X = `TR` | `Right Shoulder` | `Button 5` | `Click 2`',
-        'Shake/Y = `TR` | `Right Shoulder` | `Button 5` | `Click 2`',
-        'Shake/Z = `TR` | `Right Shoulder` | `Button 5` | `Click 2`',
-        'Extension = Nunchuk',
-        'Nunchuk/Buttons/C = `TL` | `Left Shoulder` | `Button 7` | `Button 4` | Control_L',
-        'Nunchuk/Buttons/Z = `Axis 2+` | `Trigger L` | `Button 6` | Shift_L',
-        'Nunchuk/Stick/Up = `Axis 1-` | `Left Y-` | W',
-        'Nunchuk/Stick/Down = `Axis 1+` | `Left Y+` | S',
-        'Nunchuk/Stick/Left = `Axis 0-` | `Left X-` | A',
-        'Nunchuk/Stick/Right = `Axis 0+` | `Left X+` | D',
-        '',
-        '[Wiimote2]',
-        'Device = XInput2/0/Virtual core pointer',
-        '[Wiimote3]',
-        'Device = XInput2/0/Virtual core pointer',
-        '[Wiimote4]',
-        'Device = XInput2/0/Virtual core pointer',
-      ].join('\n');
-      fs.writeFileSync(wiimotePath, wiimoteContent + '\n', 'utf8');
-
-      // 3. GCPadNew.ini
-      const gcPadPath = path.join(dolphinDir, 'GCPadNew.ini');
-      const gcPadContent = [
-        '[GCPad1]',
-        `Device = ${evdevDevice}`,
-        'Buttons/A = `SOUTH` | `Button A` | `Button 3` | `Button 0` | `X`',
-        'Buttons/B = `EAST` | `Button B` | `Button 4` | `Button 1` | `Z`',
-        'Buttons/X = `WEST` | `Button X` | `Button 6` | `Button 2` | `C`',
-        'Buttons/Y = `NORTH` | `Button Y` | `Button 5` | `Button 3` | `S`',
-        'Buttons/Z = `TR` | `Right Shoulder` | `Button 8` | `Button 5` | `D`',
-        'Buttons/Start = `START` | `Start` | `Button 7` | `Return`',
-        'Main Stick/Up = `Axis 1-` | `Left Y-` | `Up`',
-        'Main Stick/Down = `Axis 1+` | `Left Y+` | `Down`',
-        'Main Stick/Left = `Axis 0-` | `Left X-` | `Left`',
-        'Main Stick/Right = `Axis 0+` | `Left X+` | `Right`',
-        'Main Stick/Modifier = `Shift`',
-        'Main Stick/Calibration = 100.00 141.42 100.00 141.42 100.00 141.42 100.00 141.42',
-        'C-Stick/Up = `Axis 4-` | `Right Y-` | `I`',
-        'C-Stick/Down = `Axis 4+` | `Right Y+` | `K`',
-        'C-Stick/Left = `Axis 3-` | `Right X-` | `J`',
-        'C-Stick/Right = `Axis 3+` | `Right X+` | `L`',
-        'C-Stick/Modifier = `Ctrl`',
-        'C-Stick/Calibration = 100.00 141.42 100.00 141.42 100.00 141.42 100.00 141.42',
-        'Triggers/L = `TL` | `Left Shoulder` | `Axis 2+` | `Trigger L` | `Q`',
-        'Triggers/R = `TR` | `Right Shoulder` | `Axis 5+` | `Trigger R` | `W`',
-        'D-Pad/Up = `Axis 7-` | `DPad Up` | `T`',
-        'D-Pad/Down = `Axis 7+` | `DPad Down` | `G`',
-        'D-Pad/Left = `Axis 6-` | `DPad Left` | `F`',
-        'D-Pad/Right = `Axis 6+` | `DPad Right` | `H`',
-        '',
-        '[GCPad2]',
-        'Device = XInput2/0/Virtual core pointer',
-        '[GCPad3]',
-        'Device = XInput2/0/Virtual core pointer',
-        '[GCPad4]',
-        'Device = XInput2/0/Virtual core pointer',
-      ].join('\n');
-      fs.writeFileSync(gcPadPath, gcPadContent + '\n', 'utf8');
-    } catch {}
-  }
-
-  static configureMgbaGamepad(): void {
-    try {
-      const mgbaDir = path.join(os.homedir(), '.config', 'mgba');
-      fs.mkdirSync(mgbaDir, { recursive: true });
-      const configPath = path.join(mgbaDir, 'config.ini');
-      let content = fs.existsSync(configPath) ? fs.readFileSync(configPath, 'utf8') : '';
-
-      const sdlbSection = [
-        '[gba.input.SDLB]',
-        'keyA=0',
-        'keyB=1',
-        'keySelect=6',
-        'keyStart=7',
-        'keyRight=14',
-        'keyLeft=13',
-        'keyUp=11',
-        'keyDown=12',
-        'keyR=5',
-        'keyL=4',
-        'hat0Up=6',
-        'hat0Down=7',
-        'hat0Left=5',
-        'hat0Right=4',
-        'axisLeftAxis=0',
-        'axisLeftValue=-16384',
-        'axisRightAxis=0',
-        'axisRightValue=16384',
-        'axisUpAxis=1',
-        'axisUpValue=-16384',
-        'axisDownAxis=1',
-        'axisDownValue=16384',
-      ].join('\n');
-
-      if (content.includes('[gba.input.SDLB]')) {
-        content = content.replace(/\[gba\.input\.SDLB\][\s\S]*?(?=\n\[|$)/, sdlbSection);
-      } else {
-        content = content.trim() + '\n\n' + sdlbSection + '\n';
-      }
-
-      fs.writeFileSync(configPath, content, 'utf8');
-    } catch {}
-  }
-
-  static configureMelonDsGamepad(): void {
-    try {
-      const melonDir = path.join(os.homedir(), '.config', 'melonDS');
-      fs.mkdirSync(melonDir, { recursive: true });
-      const tomlPath = path.join(melonDir, 'melonDS.toml');
-      let content = fs.existsSync(tomlPath) ? fs.readFileSync(tomlPath, 'utf8') : '';
-
-      if (!content.includes('JoystickID')) {
-        content = 'JoystickID = 0\n' + content;
-      } else {
-        content = content.replace(/JoystickID\s*=\s*\d+/g, 'JoystickID = 0');
-      }
-
-      const joystickBlock = [
-        '[Joystick]',
-        'A = 0',
-        'B = 1',
-        'Select = 6',
-        'Start = 7',
-        'Right = 258',
-        'Left = 264',
-        'Up = 257',
-        'Down = 260',
-        'R = 5',
-        'L = 4',
-        'X = 2',
-        'Y = 3',
-      ].join('\n');
-
-      if (content.includes('[Joystick]')) {
-        content = content.replace(/\[Joystick\][\s\S]*?(?=\n\[|$)/, joystickBlock);
-      } else {
-        content = content.trim() + '\n\n' + joystickBlock + '\n';
-      }
-
-      fs.writeFileSync(tomlPath, content, 'utf8');
-    } catch {}
+      write();
+    } catch (err) {
+      console.warn('Emulator settings:', err);
+    }
   }
 
   /** Player 1 plays with the first controller too, unless the user already mapped one. */
   static configurePcsx2Gamepad(exe: string): void {
     try {
-      const dir = process.platform === 'win32' ? pcsx2WindowsDataDir(exe, app.getPath('documents')) : this.getPcsx2ConfigDir();
+      const dir = process.platform === 'win32' ? pcsx2WindowsDataDir(exe, app.getPath('documents')) : this.getPcsx2ConfigDir(exe);
       const iniPath = path.join(dir, 'inis', 'PCSX2.ini');
       // Before its first run PCSX2 has no settings; its setup wizard creates them and maps the controller itself.
       if (!fs.existsSync(iniPath)) return;
@@ -798,63 +610,6 @@ export class EmulatorManager {
     } catch (err) {
       console.error('Could not set up the PCSX2 controller:', err);
     }
-  }
-
-  static configureMgbaEscape(): void {
-    try {
-      const mgbaDir = path.join(os.homedir(), '.config', 'mgba');
-      fs.mkdirSync(mgbaDir, { recursive: true });
-      const qtIniPath = path.join(mgbaDir, 'qt.ini');
-      let content = '';
-      if (fs.existsSync(qtIniPath)) {
-        content = fs.readFileSync(qtIniPath, 'utf8');
-      }
-
-      // Ensure maximized=true so when exiting fullscreen it enters Window-Fullscreen
-      if (content.includes('maximized=')) {
-        content = content.replace(/maximized=false/g, 'maximized=true');
-      } else if (content.includes('[General]')) {
-        content = content.replace('[General]', '[General]\nmaximized=true');
-      } else {
-        content = '[General]\nmaximized=true\n\n' + content;
-      }
-
-      // Ensure [shortcutKey] fullscreen=Esc
-      if (content.includes('[shortcutKey]')) {
-        if (!content.includes('fullscreen=')) {
-          content = content.replace('[shortcutKey]', '[shortcutKey]\nfullscreen=Esc');
-        } else {
-          content = content.replace(/fullscreen=[^\n]*/g, 'fullscreen=Esc');
-        }
-      } else {
-        content += '\n[shortcutKey]\nfullscreen=Esc\n';
-      }
-
-      fs.writeFileSync(qtIniPath, content, 'utf8');
-    } catch {}
-  }
-
-  static configureMelonDsEscape(): void {
-    try {
-      const melonDir = path.join(os.homedir(), '.config', 'melonDS');
-      fs.mkdirSync(melonDir, { recursive: true });
-      const tomlPath = path.join(melonDir, 'melonDS.toml');
-      let content = '';
-      if (fs.existsSync(tomlPath)) {
-        content = fs.readFileSync(tomlPath, 'utf8');
-      }
-
-      // HK_FullscreenToggle = 16777216 is Qt Key_Escape
-      if (content.includes('HK_FullscreenToggle')) {
-        content = content.replace(/HK_FullscreenToggle\s*=\s*\d+/g, 'HK_FullscreenToggle = 16777216');
-      } else if (content.includes('[Keyboard]')) {
-        content = content.replace('[Keyboard]', '[Keyboard]\nHK_FullscreenToggle = 16777216');
-      } else {
-        content += '\n[Keyboard]\nHK_FullscreenToggle = 16777216\n';
-      }
-
-      fs.writeFileSync(tomlPath, content, 'utf8');
-    } catch {}
   }
 
   // --- mGBA ---
@@ -950,7 +705,7 @@ export class EmulatorManager {
       case 'PSP':
         emuInfo = this.detectPpsspp(options.customExecutable || undefined);
         if (options.discId && !options.localOnly) {
-          await this.configurePpsspp(options.discId, options.onlineHostIp, options.isHost);
+          await this.configurePpsspp(options.discId, options.onlineHostIp, options.isHost, emuInfo.executablePath);
         }
         break;
       case 'PS2':
@@ -962,7 +717,8 @@ export class EmulatorManager {
             options.isHost,
             options.code,
             options.appResourceDir,
-            options.onlineHostIp
+            options.onlineHostIp,
+            emuInfo.executablePath
           );
         }
         break;
@@ -1005,15 +761,13 @@ export class EmulatorManager {
 
       switch (consoleType) {
         case 'DS':
-          this.configureMelonDsEscape();
-          this.configureMelonDsGamepad();
+          this.firstSettings(() => configureMelonDs(linuxConfigDir(exePath, 'melonDS')));
           // melonDS starts a LAN game from its Multiplayer menu, which full screen hides.
           args.push(...(options.netplay ? [] : ['-f']), options.romPath);
           break;
         case 'GBA':
           // mGBA: -f / --fullscreen with Escape toggle and gamepad configured
-          this.configureMgbaEscape();
-          this.configureMgbaGamepad();
+          this.firstSettings(() => configureMgba(linuxConfigDir(exePath, 'mgba')));
           args.push('-f', options.romPath);
           break;
         case 'PSP':
@@ -1028,7 +782,7 @@ export class EmulatorManager {
         case 'GameCube':
         case 'Wii':
           // Dolphin: -C Dolphin.Display.Fullscreen=True -e <rom> with gamepad configured
-          this.configureDolphinControllers(gamepad);
+          this.firstSettings(() => configureDolphin(linuxConfigDir(exePath, 'dolphin-emu'), gamepad));
           args.push('-C', 'Dolphin.Interface.ConfirmStop=False');
           if (options.netplay) {
             // Netplay has to start before the game does: open Dolphin's window with the netplay form filled in.

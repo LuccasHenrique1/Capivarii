@@ -14,15 +14,20 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomInt } from 'node:crypto';
+import { linuxConfigDir, linuxProcesses } from '../emulators/linuxPaths.js';
 
 export function isEdenExe(exe: string | null | undefined): boolean {
-  return !!exe && /^eden(\.exe)?$/i.test(path.basename(exe));
+  return !!exe && (/^eden(\.exe)?$/i.test(path.basename(exe)) || isEdenAppImage(exe) || /^flatpak run .*\beden$/i.test(exe));
 }
+
+/** "Eden-Linux-v0.2.1-amd64-gcc-standard.AppImage": the official Linux download. */
+const isEdenAppImage = (exe: string) => /^eden\b.*\.appimage$/i.test(path.basename(exe));
 
 /** qt-config.ini Eden will read: portable installs keep a user/ folder next to eden.exe. */
 export function edenConfigPath(edenExe: string): string {
   const portable = path.join(path.dirname(edenExe), 'user');
   if (fs.existsSync(portable)) return path.join(portable, 'config', 'qt-config.ini');
+  if (process.platform === 'linux') return path.join(linuxConfigDir(edenExe, 'eden'), 'qt-config.ini');
   const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
   return path.join(appData, 'eden', 'config', 'qt-config.ini');
 }
@@ -31,11 +36,17 @@ export function edenConfigPath(edenExe: string): string {
 export function azaharConfigPath(exe: string): string {
   const portable = path.join(path.dirname(exe), 'user');
   if (fs.existsSync(portable)) return path.join(portable, 'config', 'qt-config.ini');
+  if (process.platform === 'linux') return path.join(linuxConfigDir(exe, 'azahar-emu'), 'qt-config.ini');
   const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
   return path.join(appData, 'Azahar', 'config', 'qt-config.ini');
 }
 
 export function isProcessRunning(imageName: string): Promise<boolean> {
+  if (process.platform === 'linux') {
+    // An AppImage runs a plain "eden" inside. A room server (--room) has no window and does not touch the settings.
+    const names = [imageName.toLowerCase(), ...(/^eden\b/i.test(imageName) ? ['eden'] : [])];
+    return Promise.resolve(linuxProcesses(names).some((p) => !p.args.includes('--room')));
+  }
   if (process.platform !== 'win32') return Promise.resolve(false);
   return new Promise((resolve) => {
     execFile(
@@ -168,7 +179,8 @@ export function roomCommandFor(edenExe: string): { exe: string; leadingArgs: str
   const dir = path.dirname(edenExe);
   const standalone = path.join(dir, process.platform === 'win32' ? 'eden-room.exe' : 'eden-room');
   if (fs.existsSync(standalone)) return { exe: standalone, leadingArgs: [] };
-  if (isEdenExe(edenExe) && edenExeHasRoom(edenExe)) return { exe: edenExe, leadingArgs: ['--room'] };
+  // Inside an AppImage the program is compressed, so its text cannot be searched: the official ones have the room.
+  if (isEdenAppImage(edenExe) || (isEdenExe(edenExe) && edenExeHasRoom(edenExe))) return { exe: edenExe, leadingArgs: ['--room'] };
   return null;
 }
 
