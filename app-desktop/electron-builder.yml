@@ -24,20 +24,18 @@ extraResources:
     to: "licenses/3d-models"
 
 linux:
+  # Not every distribution has unzip or 7z: melonDS comes in a .zip, and games may come in archives.
+  extraResources:
+    - from: "node_modules/7zip-bin/linux/${arch}/7za"
+      to: "bin/7za"
   maintainer: "Capivarii contributors"
   target:
+    # No arch list here either, for the same reason as below.
     - target: AppImage
-      arch:
-        - x64
-        - arm64
     - target: deb
-      arch:
-        - x64
-        - arm64
     - target: tar.gz
-      arch:
-        - x64
-        - arm64
+  # The update finds its file by the kind and the processor in the name.
+  artifactName: "Capivarii-${version}-${arch}.${ext}"
   category: Game
   icon: build/icon.png
   desktop:

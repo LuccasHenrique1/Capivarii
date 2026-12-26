@@ -37,6 +37,7 @@ local.properties
 gradle.properties.local
 
 # Sorties de build et bazar d'IDE.
+node_modules/
 build/
 .gradle/
 .idea/

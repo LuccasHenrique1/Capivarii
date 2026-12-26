@@ -9,6 +9,7 @@ import { EmulatorManager } from '../emulators/manager.js';
 import { EmulatorDownloader } from '../emulators/downloader.js';
 import { cemuArgs } from '../emulators/cemuConfig.js';
 import { WindowsSteam } from '../steam/client.js';
+import { LinuxSteam } from '../steam/linuxClient.js';
 import { FakeSteam, FakeTool } from '../steam/fakeSteam.js';
 import { HostStream } from '../steam/hostStream.js';
 import { SteamMode } from '../steam/mode.js';
@@ -158,8 +159,8 @@ export class SquadService {
       this.emulators = { at: Date.now(), found: Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.isInstalled])) };
     }
     if (this.emulators.found[console]) return { state: 'ready', percent: 0 };
-    // Eden is not in the installer, so there is nothing to wait for. A failed download may be tried again.
-    if (console === 'Switch' || (job?.state === 'failed' && Date.now() - job.at < 30_000)) return { state: 'failed', percent: 0 };
+    // Without a download (Eden on Windows) there is nothing to wait for. A failed one may be tried again.
+    if (!EmulatorDownloader.canDownload(console) || (job?.state === 'failed' && Date.now() - job.at < 30_000)) return { state: 'failed', percent: 0 };
     return { state: 'missing', percent: 0 };
   }
 
@@ -186,7 +187,7 @@ export class SquadService {
       const dir = process.env.CAPIVARII_FAKE_STEAM || null;
       return (this.steamMode = new SteamMode(new FakeSteam(dir), new FakeTool(dir || '', process.env.CAPIVARII_FAKE_RPW || ''), deps));
     }
-    return (this.steamMode = new SteamMode(new WindowsSteam(), new DownloadedTool(path.join(EmulatorDownloader.getBaseDir(), '..', 'tools')), deps));
+    return (this.steamMode = new SteamMode(process.platform === 'linux' ? new LinuxSteam() : new WindowsSteam(), new DownloadedTool(path.join(EmulatorDownloader.getBaseDir(), '..', 'tools')), deps));
   }
 
   steamAccounts() {

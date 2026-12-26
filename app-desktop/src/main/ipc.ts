@@ -14,6 +14,7 @@ import { EmulatorManager } from './emulators/manager.js';
 import { EmulatorDownloader } from './emulators/downloader.js';
 import { EMUFII_ONLINE_ENABLED, OnlineDisabledError } from '../shared/online.js';
 import { mainText } from './i18n.js';
+import { besideAppImage, checkDigest, linuxKind, openAfterExit, pickLinuxAsset, putInPlace } from './linuxUpdate.js';
 import { OnlineService } from './online/service.js';
 import { SquadService } from './squad/service.js';
 import { gameWindow, notifyInvite } from './squad/window.js';
@@ -67,7 +68,7 @@ export function teardownTunnel(): Promise<void> {
   });
 }
 
-type PendingUpdate = { downloadUrl: string; assetName: string | null; releaseUrl: string };
+type PendingUpdate = { downloadUrl: string; assetName: string | null; releaseUrl: string; digest?: unknown };
 let pendingUpdate: PendingUpdate | null = null;
 
 export function setupIpc(
@@ -727,7 +728,7 @@ export function setupIpc(
   safeHandle('online:joinOtherNetwork', () => online().joinOtherNetwork());
   safeHandle('online:goBack', () => online().goBack());
   safeHandle('online:openLoginAgain', () => online().openLoginAgain());
-  safeHandle('online:openTailscaleApp', () => online().openTailscaleApp());
+  safeHandle('online:openTailscaleApp', () => online().startTailscale());
   safeHandle('online:dismissFirewallNotice', () => online().dismissFirewallNotice());
   safeHandle('online:host', (_, req: any) => {
     if (!req || !isMode(req.mode)) return { ok: false, code: 'bad-request' };
@@ -886,9 +887,7 @@ export function setupIpc(
     if (platform === 'win32') {
       matchedAsset = pickWindowsAsset(assets, !!process.env.PORTABLE_EXECUTABLE_FILE, process.arch);
     } else if (platform === 'linux') {
-      matchedAsset =
-        assets.find((a) => typeof a.name === 'string' && a.name.toLowerCase().endsWith('.appimage')) ||
-        assets.find((a) => typeof a.name === 'string' && a.name.toLowerCase().endsWith('.deb'));
+      matchedAsset = pickLinuxAsset(assets, linuxKind(), process.arch);
     } else if (platform === 'darwin') {
       matchedAsset = assets.find((a) => typeof a.name === 'string' && a.name.toLowerCase().endsWith('.dmg'));
     }
@@ -896,7 +895,7 @@ export function setupIpc(
     const releaseUrl = releaseData.html_url || RELEASES_PAGE;
     const downloadUrl = matchedAsset?.browser_download_url || releaseUrl;
     const assetName = matchedAsset?.name ? path.basename(matchedAsset.name) : null;
-    if (updateAvailable) pendingUpdate = { downloadUrl, assetName, releaseUrl };
+    if (updateAvailable) pendingUpdate = { downloadUrl, assetName, releaseUrl, digest: matchedAsset?.digest };
 
     return {
       ok: true,
@@ -934,7 +933,8 @@ export function setupIpc(
 
     try {
       const downloadsDir = app.getPath('downloads');
-      const destPath = path.join(downloadsDir, assetName);
+      const beside = process.platform === 'linux' && assetName.endsWith('.AppImage') ? besideAppImage() : null;
+      const destPath = beside || path.join(downloadsDir, assetName);
 
       send('app:update-progress', { percent: 5, status: mainText(lang(), 'updConnecting', { name: assetName }) });
 
@@ -973,15 +973,32 @@ export function setupIpc(
         fileStream.end((err?: Error | null) => (err ? reject(err) : resolve()));
       });
 
-      if (process.platform === 'linux' && assetName.endsWith('.AppImage')) {
+      if (process.platform === 'linux') {
         try {
-          fs.chmodSync(destPath, 0o755);
-        } catch {}
+          await checkDigest(destPath, info.digest);
+        } catch (err) {
+          fs.rmSync(destPath, { force: true });
+          throw err;
+        }
+        if (beside) {
+          const current = process.env.APPIMAGE!;
+          putInPlace(beside, current);
+          // Never close the app under a game: the new version is there the next time it opens.
+          const restart = !EmulatorManager.active;
+          send('app:update-progress', { percent: 100, status: mainText(lang(), restart ? 'updRestart' : 'updNextTime') });
+          if (restart)
+            setTimeout(() => {
+              openAfterExit(current);
+              app.quit();
+            }, 1500);
+          return { success: true, filePath: current };
+        }
+        if (assetName.endsWith('.AppImage')) fs.chmodSync(destPath, 0o755);
       }
 
       send('app:update-progress', {
         percent: 100,
-        status: mainText(lang(), 'updDone'),
+        status: mainText(lang(), process.platform === 'linux' ? 'updSaved' : 'updDone'),
       });
 
       if (process.platform === 'win32' && assetName.endsWith('.exe')) {

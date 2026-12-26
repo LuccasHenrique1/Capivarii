@@ -7,6 +7,8 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { linuxDataDir, linuxProcessTree } from './linuxPaths.js';
+import { closeX11Windows, pressX11 } from './x11.js';
 
 const VK: Record<string, number> = { Shift: 0x10, Ctrl: 0x11, F8: 0x77, C: 0x43 };
 
@@ -23,17 +25,18 @@ const roaming = () => process.env.APPDATA || path.join(os.homedir(), 'AppData', 
 export function savePlan(console: string, exe: string, romPath: string, documents: string): SavePlan | 'on-close' | null {
   const dir = path.dirname(exe);
   const romDir = path.dirname(romPath);
+  const linux = process.platform === 'linux';
   switch (console) {
     case 'GameCube':
     case 'Wii':
-      return { keys: ['Shift', 'F8'], dirs: [path.join(dir, 'User'), path.join(documents, 'Dolphin Emulator'), path.join(roaming(), 'Dolphin Emulator')].map((d) => path.join(d, 'StateSaves')), file: /\.s08$/i };
+      return { keys: ['Shift', 'F8'], dirs: linux ? [path.join(linuxDataDir(exe, 'dolphin-emu'), 'StateSaves')] : [path.join(dir, 'User'), path.join(documents, 'Dolphin Emulator'), path.join(roaming(), 'Dolphin Emulator')].map((d) => path.join(d, 'StateSaves')), file: /\.s08$/i };
     case 'DS':
       return { keys: ['Shift', 'F8'], dirs: [romDir, dir], file: /\.ml8$/i };
     case 'GBA':
       return { keys: ['Shift', 'F8'], dirs: [romDir, dir], file: /\.ss8$/i };
     case '3DS':
       // "Save to Oldest Non-Quicksave Slot": Azahar picks the slot nobody used for the longest time.
-      return { keys: ['Ctrl', 'C'], dirs: [path.join(dir, 'user', 'states'), path.join(roaming(), 'Azahar', 'states')], file: /\.cst$/i };
+      return { keys: ['Ctrl', 'C'], dirs: linux ? [path.join(linuxDataDir(exe, 'azahar-emu'), 'states')] : [path.join(dir, 'user', 'states'), path.join(roaming(), 'Azahar', 'states')], file: /\.cst$/i };
     case 'PS2':
       return 'on-close';
     default:
@@ -94,6 +97,7 @@ foreach($k in $keys){[Capivarii.W]::keybd_event($k,[Capivarii.W]::MapVirtualKey(
 
 /** Presses keys in that program's window. Resolves to 'ok', 'no-window', 'no-focus' or 'error'. */
 export function pressIn(pid: number, keys: string[]): Promise<string> {
+  if (process.platform === 'linux') return pressX11(linuxProcessTree(pid), keys);
   if (process.platform !== 'win32' || !Number.isInteger(pid)) return Promise.resolve('error');
   const script = SCRIPT.replace('__PID__', String(pid)).replace('__KEYS__', keys.map((k) => VK[k]).join(','));
   return new Promise((resolve) => {
@@ -109,12 +113,24 @@ export function pressIn(pid: number, keys: string[]): Promise<string> {
   });
 }
 
+function terminate(pid: number) {
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {
+    // already gone
+  }
+}
+
 /** Asks the program's window to close, as its X button does. */
 export function askToClose(pid: number): Promise<void> {
+  if (process.platform === 'linux') {
+    // Many emulators ignore SIGTERM (SDL keeps it for itself), and the others may end without writing the save file.
+    return closeX11Windows(linuxProcessTree(pid)).then((asked) => {
+      if (!asked) terminate(pid);
+    });
+  }
   if (process.platform !== 'win32') {
-    try {
-      process.kill(pid, 'SIGTERM');
-    } catch {}
+    terminate(pid);
     return Promise.resolve();
   }
   return new Promise((resolve) => execFile('taskkill.exe', ['/PID', String(pid)], { windowsHide: true }, () => resolve()));

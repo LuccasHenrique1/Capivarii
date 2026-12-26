@@ -1,5 +1,6 @@
 // The Steam installed on this PC: where it is, who is signed in, and starting, closing and opening a game through it.
-// Read from the registry and Steam's own text files; no password, token or web API is involved. Windows only.
+// Read from the registry and Steam's own text files; no password, token or web API is involved.
+// This is Windows; linuxClient.ts is the other one.
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

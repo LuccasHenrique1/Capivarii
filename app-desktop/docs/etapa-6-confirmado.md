@@ -59,6 +59,21 @@ O app usa um fork: **[Casual-Gamer8001/RemotePlayWhatever](https://github.com/Ca
 - O `appid` do atalho é um número de 32 bits com o bit mais alto ligado. Para abrir: `steam://rungameid/<(appid << 32) | 0x02000000>` ([referência](https://gist.github.com/sonic2kk/9bf61220ce6650db6cc3eddf5a7bc493)).
 - Todos os jogos de Wii U entram de uma vez, para a Steam fechar uma vez só. Os atalhos que já existiam ficam iguais, e uma cópia do arquivo antigo fica em `shortcuts.vdf.capivarii-backup`.
 
+## No Linux
+
+| Pergunta | Resposta |
+|---|---|
+| Quem está logado na Steam? | Não há Registro. O fim de `logs/connection_log.txt` diz `[Logged On, …] [U:1:<conta>]`, e só vale o que veio depois de `~/.steam/steam.pid` |
+| A Steam está rodando um jogo? | Ela abre todos com `reaper SteamLaunch AppId=<número>` |
+| RemotePlayWhatever | O mesmo `build-144`, em AppImage, SHA-256 `e8d1326ce7770a77539f67efe8f26f76c772d3fd05535aa97fd078322cf7744e` |
+| Opções do atalho | Passam por um shell: `GDK_BACKEND=x11 %command% -f -g '<arquivo>'` |
+| Controles no Cemu | Não há XInput. O Cemu acha cada um pelo GUID do SDL, que leva um CRC do nome. A Steam chama os dela de `Microsoft X-Box 360 pad 0`, `1`… (28de:11ff) |
+| Steam em Flatpak | Não funciona: o RemotePlayWhatever não alcança ela |
+
+Os controles deste PC só viram controles da Steam se o Steam Input estiver ligado para eles. Se não, o primeiro que ela cria já é o do primeiro amigo. O app olha isso logo depois de abrir o jogo, antes dos convites. Se a ordem dos jogadores estiver errada, corrige, reabre o jogo uma vez e lembra.
+
+Testado com a Steam de verdade em 26/12/2026, no CachyOS: ela aceitou o atalho, abriu o Cemu com a sobreposição, o RemotePlayWhatever enxergou o jogo, e ele fechou pelo Capivarii. Com controles virtuais, o GUID calculado é igual ao do SDL. Falta um amigo de verdade: o convite, e o nome do controle dele.
+
 ## Parsec (plano B)
 
 O app só mostra as instruções e o endereço do site, [parsec.app](https://parsec.app/downloads). Ele não baixa nem instala nada.

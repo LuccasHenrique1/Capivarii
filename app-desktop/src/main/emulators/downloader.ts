@@ -1,22 +1,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { exec } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { sevenZipPath } from '../tools/sevenZip.js';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 export interface EmulatorDownloadInfo {
   name: string;
   console: string;
   linuxUrl: string;
+  /** The exact file that was tested: anything else is refused. */
+  linuxSha256: string;
   archiveType: 'direct' | 'zip';
   binaryName: string;
   extractedName?: string;
-  winUrl: string;
-  winArchiveType: 'zip' | '7z';
-  winBinaryNames: string[];
+  /** Missing: only downloaded on Linux. */
+  winUrl?: string;
+  winArchiveType?: 'zip' | '7z';
+  winBinaryNames?: string[];
 }
 
 export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
@@ -24,6 +29,7 @@ export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
     name: 'melonDS',
     console: 'DS',
     linuxUrl: 'https://github.com/melonDS-emu/melonDS/releases/download/1.1/melonDS-1.1-appimage-x86_64.zip',
+    linuxSha256: 'bf377420a2e95f2cd2cdda17d5372b51c2534f858b038db9ec6d129554875124',
     archiveType: 'zip',
     binaryName: 'melonDS.AppImage',
     extractedName: 'melonDS-x86_64.AppImage',
@@ -35,6 +41,7 @@ export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
     name: 'mGBA',
     console: 'GBA',
     linuxUrl: 'https://github.com/mgba-emu/mgba/releases/download/0.10.5/mGBA-0.10.5-appimage-x64.appimage',
+    linuxSha256: 'fdf0a5c1588e1606c38315735cf48a9f9dca3573f32a3947ebc956f8297e85cd',
     archiveType: 'direct',
     binaryName: 'mgba.AppImage',
     winUrl: 'https://github.com/mgba-emu/mgba/releases/download/0.10.5/mGBA-0.10.5-win64.7z',
@@ -45,6 +52,7 @@ export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
     name: 'PPSSPP',
     console: 'PSP',
     linuxUrl: 'https://github.com/hrydgard/ppsspp/releases/download/v1.20.4/PPSSPP-v1.20.4-anylinux-x86_64.AppImage',
+    linuxSha256: '661c098e6b7f7610171a57b7c533ce8bba6f2312b71e76d61e850461973eba21',
     archiveType: 'direct',
     binaryName: 'ppsspp.AppImage',
     winUrl: 'https://github.com/hrydgard/ppsspp/releases/download/v1.20.4/PPSSPP-v1.20.4-Windows-x64.zip',
@@ -55,6 +63,7 @@ export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
     name: 'Azahar',
     console: '3DS',
     linuxUrl: 'https://github.com/azahar-emu/azahar/releases/download/2126.2/azahar.AppImage',
+    linuxSha256: 'af037f8b775198f636b14bcfe63fb401b02246ebfefe1025bb905ce042556960',
     archiveType: 'direct',
     binaryName: 'azahar.AppImage',
     winUrl: 'https://github.com/azahar-emu/azahar/releases/download/2126.2/azahar-windows-msvc-2126.2.zip',
@@ -65,6 +74,7 @@ export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
     name: 'PCSX2',
     console: 'PS2',
     linuxUrl: 'https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-linux-appimage-x64-Qt.AppImage',
+    linuxSha256: '0c46bb6a88aa2782b10853a7b07cf3387ba99cbef2b966372cd2315b8571abea',
     archiveType: 'direct',
     binaryName: 'pcsx2.AppImage',
     winUrl: 'https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-windows-x64-Qt.7z',
@@ -75,6 +85,7 @@ export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
     name: 'Dolphin',
     console: 'GameCube',
     linuxUrl: 'https://github.com/pkgforge-dev/Dolphin-emu-AppImage/releases/download/2609%402026-10-01_1790876487/Dolphin_Emulator-2609-anylinux-x86_64.AppImage',
+    linuxSha256: 'd033d883870c3cd3224fa28b8b70ac932f464f4f6c3dea4e331f875c811d437a',
     archiveType: 'direct',
     binaryName: 'dolphin.AppImage',
     winUrl: 'https://dl.dolphin-emu.org/releases/2412/dolphin-2412-x64.7z',
@@ -85,6 +96,7 @@ export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
     name: 'Dolphin',
     console: 'Wii',
     linuxUrl: 'https://github.com/pkgforge-dev/Dolphin-emu-AppImage/releases/download/2609%402026-10-01_1790876487/Dolphin_Emulator-2609-anylinux-x86_64.AppImage',
+    linuxSha256: 'd033d883870c3cd3224fa28b8b70ac932f464f4f6c3dea4e331f875c811d437a',
     archiveType: 'direct',
     binaryName: 'dolphin.AppImage',
     winUrl: 'https://dl.dolphin-emu.org/releases/2412/dolphin-2412-x64.7z',
@@ -95,11 +107,20 @@ export const EMULATOR_CATALOG: Record<string, EmulatorDownloadInfo> = {
     name: 'Cemu',
     console: 'WiiU',
     linuxUrl: 'https://github.com/cemu-project/Cemu/releases/download/v2.6/Cemu-2.6-x86_64.AppImage',
+    linuxSha256: '0c20c4aeb800bb13d9bab9474ef45a6f8fcde6402cad9b32ac2a1bbd03186313',
     archiveType: 'direct',
     binaryName: 'cemu.AppImage',
     winUrl: 'https://github.com/cemu-project/Cemu/releases/download/v2.6/cemu-2.6-windows-x64.zip',
     winArchiveType: 'zip',
     winBinaryNames: ['Cemu.exe'],
+  },
+  Switch: {
+    name: 'Eden',
+    console: 'Switch',
+    linuxUrl: 'https://stable.eden-emu.dev/v0.2.1/Eden-Linux-v0.2.1-amd64-gcc-standard.AppImage',
+    linuxSha256: '2fae658397daf13c118082a3eb65d61a6519967b5e22e6667756baecf6000c5a',
+    archiveType: 'direct',
+    binaryName: 'eden.AppImage',
   },
 };
 
@@ -138,16 +159,23 @@ export class EmulatorDownloader {
     return null;
   }
 
+  /** Can this PC download it? The Linux builds are for x64. */
+  static canDownload(consoleType: string): boolean {
+    const info = EMULATOR_CATALOG[consoleType];
+    if (!info) return false;
+    return os.platform() === 'win32' ? !!info.winUrl : os.platform() === 'linux' && process.arch === 'x64';
+  }
+
   static getManagedPath(consoleType: string): string | null {
     const info = EMULATOR_CATALOG[consoleType];
-    if (!info) return null;
+    if (!info || (os.platform() === 'win32' && !info.winBinaryNames)) return null;
     const targetFolder = consoleType === 'Wii' ? 'GameCube' : consoleType;
     const folderPath = path.join(this.getBaseDir(), targetFolder);
 
     if (os.platform() === 'win32') {
-      const found = this.findBinaryInDir(folderPath, info.winBinaryNames);
+      const found = this.findBinaryInDir(folderPath, info.winBinaryNames!);
       if (found) return found;
-      return path.join(folderPath, info.winBinaryNames[0]);
+      return path.join(folderPath, info.winBinaryNames![0]);
     }
 
     return path.join(folderPath, info.binaryName);
@@ -268,6 +296,19 @@ export class EmulatorDownloader {
     throw new Error('could not unpack the .7z archive (bundled 7za.exe missing and this Windows tar cannot read it)');
   }
 
+  /** Not every distribution comes with unzip: the 7za that ships with the app goes first. */
+  private static async unzip(file: string, targetDir: string): Promise<void> {
+    const seven = sevenZipPath();
+    if (seven) await execFileAsync(seven, ['x', file, `-o${targetDir}`, '-y'], { timeout: 60000 });
+    else await execFileAsync('unzip', ['-q', '-o', file, '-d', targetDir], { timeout: 60000 });
+  }
+
+  private static async sha256(file: string): Promise<string> {
+    const hash = createHash('sha256');
+    for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+    return hash.digest('hex');
+  }
+
   /** The 7za.exe shipped in resources/bin (installed app) or found in node_modules (dev run). */
   private static bundled7za(): string | null {
     const p = sevenZipPath();
@@ -291,13 +332,17 @@ export class EmulatorDownloader {
       };
     }
 
+    if (!this.canDownload(consoleType)) {
+      return { success: false, message: `There is no ${info.name} download for this PC. Please install it and pick it in Settings.` };
+    }
+
     const targetDir = path.join(this.getBaseDir(), consoleType);
 
     try {
       fs.mkdirSync(targetDir, { recursive: true });
       onProgress?.(5, `Connecting to download ${info.name}...`);
 
-      if (platform === 'win32') {
+      if (platform === 'win32' && info.winUrl && info.winArchiveType && info.winBinaryNames) {
         const tempExt = info.winArchiveType === 'zip' ? 'zip' : '7z';
         const tempPath = path.join(targetDir, `${consoleType}_temp.${tempExt}`);
 
@@ -336,11 +381,18 @@ export class EmulatorDownloader {
         : path.join(targetDir, `${consoleType}_temp.AppImage`);
 
       await this.streamFileDownload(info.linuxUrl, tempPath, info.name, onProgress);
+      if ((await this.sha256(tempPath)) !== info.linuxSha256) {
+        fs.rmSync(tempPath, { force: true });
+        throw new Error('the file is not the one that was checked (SHA-256)');
+      }
 
       if (isZip) {
         onProgress?.(96, `Extracting ${info.name}...`);
-        await execAsync(`unzip -q -o "${tempPath}" -d "${targetDir}"`, { timeout: 30000 });
-        try { fs.unlinkSync(tempPath); } catch {}
+        try {
+          await this.unzip(tempPath, targetDir);
+        } finally {
+          fs.rmSync(tempPath, { force: true });
+        }
 
         if (info.extractedName && info.extractedName !== info.binaryName) {
           const extractedPath = path.join(targetDir, info.extractedName);
@@ -373,7 +425,7 @@ export class EmulatorDownloader {
   static async downloadAll(
     onProgress?: (consoleType: string, percent: number, status: string) => void
   ): Promise<{ success: boolean; results: Record<string, boolean> }> {
-    const consoles = ['DS', 'GBA', 'PSP', '3DS', 'PS2', 'GameCube', 'WiiU'];
+    const consoles = ['DS', 'GBA', 'PSP', '3DS', 'PS2', 'GameCube', 'WiiU', 'Switch'].filter((c) => this.canDownload(c));
     const results: Record<string, boolean> = {};
 
     for (const c of consoles) {

@@ -37,7 +37,7 @@ if (bad || people.length > 6) {
   process.exit(1);
 }
 
-const exe = path.resolve(value('exe') || path.join(root, 'release-dev', 'win-unpacked', 'Capivarii.exe'));
+const exe = path.resolve(value('exe') || path.join(root, 'release-dev', ...(process.platform === 'win32' ? ['win-unpacked', 'Capivarii.exe'] : ['linux-unpacked', 'capivarii'])));
 // Only a dev build obeys CAPIVARII_USER_DATA. A normal one would open the real library, twice.
 const code = [path.join(path.dirname(exe), 'resources', 'app.asar'), path.join(path.dirname(exe), 'resources', 'app', 'dist', 'main', 'index.cjs')].find((f) => fs.existsSync(f));
 if (!fs.existsSync(exe) || !code || !fs.readFileSync(code).includes('CAPIVARII_TEST_NET')) {
@@ -72,6 +72,7 @@ people.filter((p) => !p.includes('-')).forEach((person, i) => {
     env: {
       ...process.env,
       USERPROFILE: home,
+      ...(process.platform === 'linux' ? { HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), XDG_DATA_HOME: path.join(home, '.local', 'share') } : {}),
       APPDATA: path.join(home, 'AppData', 'Roaming'),
       LOCALAPPDATA: path.join(home, 'AppData', 'Local'),
       CAPIVARII_USER_DATA: data,

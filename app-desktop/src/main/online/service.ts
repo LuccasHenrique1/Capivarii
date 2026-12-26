@@ -33,7 +33,8 @@ import { packInvite, readInvite } from '../../shared/inviteCode.js';
 import { joinProgress, SecretFile, type Joining, type SentInvite } from './joining.js';
 import { SquadNet } from '../squad/net.js';
 import type { Up } from '../squad/wire.js';
-import { TailscaleCli, TailscaleDaemonDownError, TailscaleNotInstalledError, type TsPeer, type TsStatus } from './tailscale.js';
+import { TailscaleCli, TailscaleDaemonDownError, TailscaleNotInstalledError, TailscaleOperatorError, type TsPeer, type TsStatus } from './tailscale.js';
+import { allowUser, RootError, startService, thisInstallCommand } from './linuxSetup.js';
 import { downloadInstaller, InstallError, verifyAndInstall } from './installer.js';
 import { PresenceServer, fetchPresence, type Visitor } from './presence.js';
 import { cleanAvatar, edenNickname, isTailscaleIPv4 } from './guard.js';
@@ -299,6 +300,7 @@ export class OnlineService {
         deviceName: st.self?.hostName || null,
         account,
         tailnet: st.tailnet,
+        command: null,
         version: st.version,
         peersOnline,
         errorCode: null,
@@ -332,7 +334,7 @@ export class OnlineService {
     } catch (err: any) {
       this.status = null;
       await this.presence.bind(null);
-      if (err instanceof TailscaleNotInstalledError) this.setTs({ stage: 'not-installed', selfIp: null, peersOnline: 0, errorCode: null, message: null });
+      if (err instanceof TailscaleNotInstalledError) this.setTs({ stage: 'not-installed', selfIp: null, peersOnline: 0, errorCode: null, message: null, command: process.platform === 'linux' ? thisInstallCommand() : null });
       else if (err instanceof TailscaleDaemonDownError) this.setTs({ stage: 'daemon-down', selfIp: null, peersOnline: 0, errorCode: 'daemon-down', message: null });
       else this.setTs({ stage: 'error', selfIp: null, peersOnline: 0, errorCode: 'status', message: String(err?.message || err).slice(0, 200) });
     }
@@ -364,11 +366,32 @@ export class OnlineService {
     }
   }
 
+  /** Runs it again after the person allows this user, once, in the system's password window (Linux). */
+  private async asOperator<T>(action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    } catch (err) {
+      if (!(err instanceof TailscaleOperatorError)) throw err;
+      const allowed = await allowUser(this.cli.exe());
+      if (allowed !== 'ok') throw new RootError(allowed);
+      return action();
+    }
+  }
+
+  /** Turns the service on: through the tray app on Windows, through systemd on Linux. */
+  async startTailscale(): Promise<OnlineResult> {
+    if (process.platform !== 'linux') return this.openTailscaleApp();
+    const res = await startService();
+    if (res !== 'ok') return { ok: false, code: `root-${res}` };
+    await this.refreshStatus();
+    return { ok: true };
+  }
+
   async login(): Promise<OnlineResult> {
     if (this.busy === 'install') return { ok: false, code: 'busy' };
     try {
       if (this.ts.stage === 'stopped') {
-        await this.cli.up();
+        await this.asOperator(() => this.cli.up());
         await this.refreshStatus();
         return { ok: true };
       }
@@ -382,12 +405,12 @@ export class OnlineService {
           if (this.status?.backendState !== 'NoState') break;
         }
       }
-      const url = await this.cli.login((ok) => {
+      const url = await this.asOperator(() => this.cli.login((ok) => {
         if (ok) {
           if (this.moving) this.moving.done = true;
           void this.refreshStatus();
         } else if (this.moving && this.status?.backendState !== 'NeedsMachineAuth') void this.goBack();
-      });
+      }, !!this.moving && this.status?.backendState === 'Running'));
       if (!url && this.moving) this.moving.done = true;
       if (url) {
         this.setTs({ authUrl: url });
@@ -398,9 +421,14 @@ export class OnlineService {
     } catch (err: any) {
       if (this.moving?.fromId) {
         await this.goBack();
+        if (err instanceof RootError) return { ok: false, code: `root-${err.why}` };
         return { ok: false, code: 'login', detail: String(err?.message || '') };
       }
       this.busy = null;
+      if (err instanceof RootError) {
+        await this.refreshStatus();
+        return { ok: false, code: `root-${err.why}` };
+      }
       this.setTs({ stage: 'error', errorCode: 'login', message: String(err?.message || err).slice(0, 200) });
       return { ok: false, code: 'login', detail: String(err?.message || '') };
     }
@@ -438,7 +466,7 @@ export class OnlineService {
     this.setTs({ stage: 'checking', authUrl: null, errorCode: null, message: null });
     let failure = '';
     try {
-      await this.cli.switchTo(id);
+      await this.asOperator(() => this.cli.switchTo(id));
     } catch (err: any) {
       failure = String(err?.message || err).slice(0, 200);
     }
@@ -1203,7 +1231,7 @@ export class OnlineService {
   async leaveNetwork(): Promise<OnlineResult> {
     if (this.room || this.busy) return { ok: false, code: 'busy' };
     try {
-      await this.cli.logout();
+      await this.asOperator(() => this.cli.logout());
       this.setJoining(null);
       await this.refreshStatus();
       return { ok: true };

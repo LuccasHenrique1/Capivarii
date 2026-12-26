@@ -19,6 +19,8 @@ export interface TailscaleView {
   errorCode?: string | null;
   /** Technical detail shown under the explanation (never contains secrets or paths). */
   message?: string | null;
+  /** Linux, while stage is 'not-installed': the command that installs it. */
+  command?: string | null;
   /** Login link while stage is 'logging-in', so the user can open it again. */
   authUrl?: string | null;
   /** Download progress 0..100 while stage is 'downloading'. */

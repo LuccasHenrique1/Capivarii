@@ -40,6 +40,9 @@ const ptBR: Record<string, string> = {
   'ts_err_install-msi': 'O instalador do Tailscale falhou.',
   'ts_err_install-platform': 'A instalação automática só existe no Windows.',
   'ts_err_daemon-down': 'O serviço do Tailscale não está rodando.',
+  'ts_err_root-canceled': 'A permissão de administrador não foi dada, então nada mudou.',
+  'ts_err_root-no-window': 'Este sistema não abriu a janela de senha. Num terminal: sudo systemctl enable --now tailscaled && sudo tailscale set --operator=$USER',
+  'ts_err_root-failed': 'O sistema recusou o comando do Tailscale.',
   'ts_err_machine-auth': 'Este PC precisa ser aprovado no painel do Tailscale.',
 
   // Modes
@@ -155,6 +158,9 @@ const en: Record<string, string> = {
   'ts_err_install-msi': 'The Tailscale installer failed.',
   'ts_err_install-platform': 'Automatic install is only available on Windows.',
   'ts_err_daemon-down': 'The Tailscale service is not running.',
+  'ts_err_root-canceled': 'Administrator permission was not given, so nothing changed.',
+  'ts_err_root-no-window': 'This system did not open its password window. In a terminal: sudo systemctl enable --now tailscaled && sudo tailscale set --operator=$USER',
+  'ts_err_root-failed': 'The system refused the Tailscale command.',
   'ts_err_machine-auth': 'This PC needs approval in the Tailscale admin console.',
 
 
@@ -226,3 +232,19 @@ const en: Record<string, string> = {
 };
 
 registerTranslations({ 'pt-BR': ptBR, en });
+
+if (navigator.userAgent.includes('Linux'))
+  registerTranslations({
+    'pt-BR': {
+      'online_err_eden-not-found': 'Não encontrei o Eden. Baixe ou escolha o Eden em Configurações › Emuladores.',
+      online_err_encryption: 'Não encontrei o chaveiro do sistema. Instale e ligue o gnome-keyring ou o KWallet para guardar a credencial.',
+      test_eden_missing: 'Eden não encontrado (baixe ou escolha o Eden em Emuladores)',
+      test_firewall_note: 'Este teste roda dentro do seu PC. Se um amigo não conseguir entrar, confira se o firewall aceita conexões pela interface tailscale0.',
+    },
+    en: {
+      'online_err_eden-not-found': 'Eden was not found. Download or pick Eden in Settings › Emulators.',
+      online_err_encryption: 'No system keyring was found. Install and start gnome-keyring or KWallet to keep the credential.',
+      test_eden_missing: 'Eden not found (download it or pick it in Emulators)',
+      test_firewall_note: 'This test runs inside your PC. If a friend cannot join, check that the firewall accepts connections on the tailscale0 interface.',
+    },
+  });

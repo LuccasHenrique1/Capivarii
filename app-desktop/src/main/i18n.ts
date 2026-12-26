@@ -16,6 +16,9 @@ type MainKey =
   | 'updDownloadingOf'
   | 'updDownloading'
   | 'updDone'
+  | 'updSaved'
+  | 'updRestart'
+  | 'updNextTime'
   | 'squadCalled';
 
 const TEXT: Record<'pt-BR' | 'en', Record<MainKey, string>> = {
@@ -35,6 +38,9 @@ const TEXT: Record<'pt-BR' | 'en', Record<MainKey, string>> = {
     updDownloadingOf: 'Baixando atualização ({done} MB de {total} MB)...',
     updDownloading: 'Baixando atualização ({done} MB)...',
     updDone: 'Atualização baixada! Abrindo o instalador...',
+    updSaved: 'Atualização baixada! Abra o arquivo para instalar.',
+    updRestart: 'Atualizado! Reabrindo o Capivarii...',
+    updNextTime: 'Atualizado! A versão nova abre na próxima vez.',
     squadCalled: '{name} te chamou para o squad. Clique para responder.',
   },
   en: {
@@ -53,6 +59,9 @@ const TEXT: Record<'pt-BR' | 'en', Record<MainKey, string>> = {
     updDownloadingOf: 'Downloading update ({done} MB / {total} MB)...',
     updDownloading: 'Downloading update ({done} MB)...',
     updDone: 'Update downloaded! Opening installer...',
+    updSaved: 'Update downloaded! Open the file to install it.',
+    updRestart: 'Updated! Opening Capivarii again...',
+    updNextTime: 'Updated! The new version opens next time.',
     squadCalled: '{name} called you to the squad. Click to answer.',
   },
 };

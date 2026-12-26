@@ -31,6 +31,15 @@ O que muda em relação ao pedido:
 | PCSX2 (PS2) | **Nenhum** no oficial | — | — | Save state ao fechar |
 | mGBA (GBA) | Nenhum pela rede | — | — | Save state |
 
+## No Linux
+
+Testado em 26/12/2026, no CachyOS com Hyprland 0.57 (Wayland), com homebrew.
+
+- **Os emuladores rodam pelo X11/XWayland** (`QT_QPA_PLATFORM=xcb` e parecidos). É o que permite ao app fechar a janela, apertar as teclas de salvar e ouvir o atalho, sem instalar nada. O Azahar nem abre jogos no Wayland puro.
+- **Salvar ao sair:** funciona no Dolphin, melonDS, mGBA e Azahar. No XWayland, o Shift e o Ctrl simulados não chegam aos programas; o app os declara pela extensão XKB e desfaz em seguida. O PCSX2 não foi testado (precisa de BIOS), então o app pede para salvar no jogo.
+- **Ctrl+Shift+Home:** no Wayland o atalho global do Electron não registrou. O app escuta pelo XWayland, onde o jogo está. Só vale com o emulador na frente.
+- **Vir para a frente:** no Hyprland, pedir o foco não basta, mas uma janela que acaba de aparecer recebe. Por isso o app se esconde e reaparece, em vez de minimizar (minimizar e mostrar de novo derruba o Electron 33 no Wayland).
+
 ## De onde vêm os números de jogadores
 
 | Console | Fonte | Licença | Como |
