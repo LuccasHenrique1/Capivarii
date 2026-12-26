@@ -14,7 +14,7 @@ if (process.platform !== 'linux') {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capivarii-linux-'));
 const src = (f) => JSON.stringify(path.join(root, 'src/main', f));
-fs.writeFileSync(path.join(dir, 'entry.ts'), ['emulators/linuxPaths.ts', 'emulators/linuxControllers.ts', 'emulators/x11.ts', 'online/eden.ts'].map((f) => `export * from ${src(f)};`).join('\n'));
+fs.writeFileSync(path.join(dir, 'entry.ts'), ['emulators/linuxPaths.ts', 'emulators/linuxControllers.ts', 'emulators/x11.ts', 'online/eden.ts', 'online/linuxSetup.ts', 'online/tailscale.ts'].map((f) => `export * from ${src(f)};`).join('\n'));
 await build({ entryPoints: [path.join(dir, 'entry.ts')], bundle: true, platform: 'node', format: 'esm', outfile: path.join(dir, 'bundle.mjs'), logLevel: 'error' });
 const m = await import(pathToFileURL(path.join(dir, 'bundle.mjs')).href);
 
@@ -62,6 +62,14 @@ const auth = (number, cookie) => Buffer.concat([Buffer.from([1, 0]), ...field('p
 check('Xauthority: the cookie of this display', m.xauthCookie(Buffer.concat([auth('1', 'one'), auth('0', 'zero')]), '0')?.toString(), 'zero');
 check('Xauthority: cut short', m.xauthCookie(auth('0', 'zero').subarray(0, 12), '0'), null);
 check('no X11: nothing was asked to close', await (async () => { const d = process.env.DISPLAY; delete process.env.DISPLAY; const n = await m.closeX11Windows([1]); if (d) process.env.DISPLAY = d; return n; })(), 0);
+
+// --- Tailscale ---
+const release = (id, like = '') => m.installCommand(`NAME="X"\nID=${id}\n${like && `ID_LIKE="${like}"\n`}`).split(' && ')[0];
+check('install command for each family', [release('cachyos', 'arch'), release('fedora'), release('ubuntu', 'debian'), release('almalinux', 'rhel centos fedora'), m.installCommand('').split(' && ')[0]], ['sudo pacman -S --needed tailscale', 'sudo dnf install tailscale', ...Array(3).fill('curl -fsSL https://tailscale.com/install.sh | sh')]);
+check('the first sign-in keeps the permission of this account', m.linuxLogin('/usr/bin/tailscale', false), { file: '/usr/bin/tailscale', args: ['up', '--timeout=10m', `--operator=${m.userName()}`] });
+const other = m.linuxLogin('/usr/bin/tailscale', true);
+check('another account: as root, taking the permission along', !other || (other.args.includes('login') && other.args.some((a) => a.startsWith('--operator='))));
+check('a refusal for lack of permission is told apart', ["Access denied: prefs write access denied", "use 'sudo tailscale set --operator=$USER' once", 'timeout'].map(m.needsOperator), [true, true, false]);
 
 // --- Dolphin ---
 const dolphin = path.join(dir, 'dolphin');

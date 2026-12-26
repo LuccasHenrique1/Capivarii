@@ -9,6 +9,8 @@ npm run pack:dev
 node scripts/duo.mjs lucas gui*
 ```
 
+No Linux os comandos são os mesmos.
+
 Abre duas janelas: `lucas` é **membro** e `gui*` é **convidado** (o asterisco marca convidado). Dá para abrir mais, por exemplo `node scripts/duo.mjs lucas carol gui*`.
 
 Cada janela tem a própria pasta de dados, o próprio `APPDATA` e o próprio endereço de rede (`127.0.47.x`), tudo dentro de `.duo/`. A sua biblioteca, o seu perfil e a sua conta do Tailscale não são tocados.
@@ -117,6 +119,12 @@ Você e um amigo, com Mario Kart 8. Só o seu PC roda o jogo.
 - A opção não aparece no Shift+Tab: clique em **Plano B: Parsec**.
 - A lista de atalhos da Steam ficou estranha: feche a Steam e troque `shortcuts.vdf` pela cópia `shortcuts.vdf.capivarii-backup`, na mesma pasta.
 - Ao contar o problema, diga em que passo parou e o que apareceu na tela.
+
+## Tailscale no Linux
+
+- O Capivarii não instala o Tailscale: ele mostra o comando da distribuição, e continua sozinho depois.
+- Só o root, ou o usuário indicado com `sudo tailscale set --operator=$USER`, pode entrar na conta e trocar de rede. Se faltar, o app pede pela janela de senha do sistema (polkit).
+- Essa permissão é de cada conta, e `tailscale login` começa mudando para uma conta vazia, sem ela. Por isso o primeiro login usa `tailscale up --operator`, e entrar em outra rede roda como root.
 
 ## Problemas comuns
 

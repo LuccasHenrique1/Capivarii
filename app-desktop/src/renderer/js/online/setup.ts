@@ -138,6 +138,25 @@ registerTranslations({
   },
 });
 
+const linux = navigator.userAgent.includes('Linux');
+if (linux)
+  registerTranslations({
+    'pt-BR': {
+      st_install_sub: 'Cole este comando num terminal. O app continua sozinho.',
+      st_btn_install: 'Copiar comando',
+      st_only: 'Entrar na conta é o único passo no navegador: o Capivarii continua sozinho. Ninguém precisa abrir o painel do Tailscale.',
+      st_copied: 'Comando copiado. Cole num terminal.',
+      ow_note: 'Fica no chaveiro do sistema, neste PC. O Tailscale não deixa passar de 90 dias: depois, é só colar outra.',
+    },
+    en: {
+      st_install_sub: 'Paste this command in a terminal. The app goes on by itself.',
+      st_btn_install: 'Copy command',
+      st_only: 'Signing in is the only step in the browser: Capivarii goes on by itself. Nobody needs the Tailscale panel.',
+      st_copied: 'Command copied. Paste it in a terminal.',
+      ow_note: "It stays in this PC's system keyring. Tailscale allows 90 days at most: after that, paste a new one.",
+    },
+  });
+
 const DOWNLOAD = 'https://github.com/LuccasHenrique1/Capivarii/releases/latest';
 export const inviteMessage = (code: string) => t('nf_message', { url: DOWNLOAD, code });
 export async function copyInvite(code: string) {
@@ -161,7 +180,7 @@ function setupHtml(v: OnlineView | null, another: boolean): string {
   const accepted = join ? join.done : friends;
   const loginSub = stage === 'logging-in' ? t('st_login_wait') : on && ts?.account ? ts.account : t('st_login_sub');
   const steps: { title: string; sub: string; done: boolean }[] = [
-    { title: t('st_install'), sub: stage === 'downloading' ? t('st_install_dl', { percent: ts?.progress ?? 0 }) : stage === 'installing' ? t('st_installing') : t('st_install_sub'), done: installed },
+    { title: t('st_install'), sub: stage === 'downloading' ? t('st_install_dl', { percent: ts?.progress ?? 0 }) : stage === 'installing' ? t('st_installing') : installed && linux ? 'OK' : t('st_install_sub'), done: installed },
     ...(member
       ? [
           { title: t('st_accept', { name: join!.from }), sub: t('st_accept_member'), done: join!.done || stage === 'logging-in' },
@@ -179,7 +198,8 @@ function setupHtml(v: OnlineView | null, another: boolean): string {
     .join('');
 
   let actions = '';
-  if (!installed) actions = ['downloading', 'installing', 'checking'].includes(stage) ? '' : button('install', t('st_btn_install'), 'sky');
+  if (!installed && ts?.command) actions = button('copy-command', t('st_btn_install'), 'sky');
+  else if (!installed) actions = ['downloading', 'installing', 'checking'].includes(stage) ? '' : button('install', t('st_btn_install'), 'sky');
   else if (current < 0) actions = button('ready', t('st_btn_ready'), 'main');
   else if (stage === 'daemon-down') actions = button('start', t('st_btn_start'), 'sky');
   else if (stage === 'logging-in') actions = button('login-again', t('st_btn_again'));
@@ -191,6 +211,7 @@ function setupHtml(v: OnlineView | null, another: boolean): string {
   const askCode = !join && !(on && accepted) && stage !== 'logging-in';
   const err = ts?.errorCode ? `<p class="st-err">${esc(t(`ts_err_${ts.errorCode}`) === `ts_err_${ts.errorCode}` ? t('ol_wiz_error') : t(`ts_err_${ts.errorCode}`))}</p>` : '';
   return `<h2 class="sq-h">${esc(t('st_title'))}</h2>${list}${err}
+    ${!installed && ts?.command ? `<pre class="nf-msg selectable">${esc(ts.command)}</pre>` : ''}
     ${stage === 'downloading' ? `<div class="sq-bar"><span style="width:${ts?.progress ?? 0}%"></span></div>` : ''}
     ${
       askCode
@@ -199,7 +220,7 @@ function setupHtml(v: OnlineView | null, another: boolean): string {
         : ''
     }
     ${actions ? `<div class="sq-row st-actions">${actions}</div>` : ''}
-    ${v?.firewallNoticePending ? `<small>${esc(t('st_firewall'))}</small>` : ''}
+    ${v?.firewallNoticePending && !linux ? `<small>${esc(t('st_firewall'))}</small>` : ''}
     ${current >= 0 ? `<small>${esc(t('st_only'))}</small>` : ''}
     ${join && !join.done ? button('drop', t('st_drop'), 'ghost') : ''}`;
 }
@@ -247,7 +268,10 @@ export function openSetup(another = false) {
     sfx.synth('enter');
     let res: any = null;
     if (a === 'install') res = await api.installTailscale();
-    else if (a === 'start') res = await api.openTailscaleApp();
+    else if (a === 'copy-command') {
+      await navigator.clipboard.writeText(getOnline()?.tailscale.command || '');
+      toast(t('st_copied'), 'success', 3000);
+    } else if (a === 'start') res = await api.openTailscaleApp();
     else if (a === 'login') res = await api.login();
     else if (a === 'login-again') api.openLoginAgain();
     else if (a === 'accept') res = await api.openInvite();

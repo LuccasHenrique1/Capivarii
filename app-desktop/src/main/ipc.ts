@@ -727,7 +727,7 @@ export function setupIpc(
   safeHandle('online:joinOtherNetwork', () => online().joinOtherNetwork());
   safeHandle('online:goBack', () => online().goBack());
   safeHandle('online:openLoginAgain', () => online().openLoginAgain());
-  safeHandle('online:openTailscaleApp', () => online().openTailscaleApp());
+  safeHandle('online:openTailscaleApp', () => online().startTailscale());
   safeHandle('online:dismissFirewallNotice', () => online().dismissFirewallNotice());
   safeHandle('online:host', (_, req: any) => {
     if (!req || !isMode(req.mode)) return { ok: false, code: 'bad-request' };

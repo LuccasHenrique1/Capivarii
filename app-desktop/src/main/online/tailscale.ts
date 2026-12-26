@@ -4,6 +4,8 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isTailscaleIPv4 } from './guard.js';
+import { outsideEnv } from '../emulators/linuxPaths.js';
+import { needsOperator, rootCommand, RootError, rootResult, userName } from './linuxSetup.js';
 import type { TailscaleNetwork } from '../../shared/onlineTypes.js';
 
 export interface TsPeer {
@@ -48,12 +50,14 @@ export interface TsWhois {
 
 export class TailscaleNotInstalledError extends Error {}
 export class TailscaleDaemonDownError extends Error {}
+/** Linux: only root, or the user named as operator, may sign in and switch networks. */
+export class TailscaleOperatorError extends Error {}
 
 const LOGIN_URL = /https:\/\/login\.tailscale\.com\/[A-Za-z0-9/_\-.?=&%]+/;
 
 export function findTailscaleExe(): string | null {
   if (process.platform !== 'win32') {
-    for (const p of ['/usr/bin/tailscale', '/usr/local/bin/tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale']) {
+    for (const p of ['/usr/bin/tailscale', '/usr/sbin/tailscale', '/run/current-system/sw/bin/tailscale', '/usr/local/bin/tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale']) {
       if (fs.existsSync(p)) return p;
     }
     return null;
@@ -72,12 +76,14 @@ function run(exe: string, args: string[], timeoutMs = 8000): Promise<string> {
     execFile(
       exe,
       args,
-      { timeout: timeoutMs, windowsHide: true, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8' },
+      { timeout: timeoutMs, windowsHide: true, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8', env: outsideEnv() },
       (err, stdout, stderr) => {
         if (err) {
           const text = `${stderr || ''}\n${stdout || ''}`;
           if (/failed to connect to local tailscale|is tailscale running|tailscaled.*not running|connect: (connection refused|no such file)|The system cannot find the file specified|pipe/i.test(text)) {
             reject(new TailscaleDaemonDownError(text.trim().split('\n')[0] || 'Tailscale service is not running'));
+          } else if (process.platform === 'linux' && needsOperator(text)) {
+            reject(new TailscaleOperatorError('Tailscale did not allow this user'));
           } else {
             reject(new Error(text.trim().split('\n')[0] || err.message));
           }
@@ -161,6 +167,18 @@ export function parseNetworks(out: string): TailscaleNetwork[] {
   return list.filter((n) => /^[\w-]+$/.test(n.id));
 }
 
+/**
+ * On Linux the permission to use Tailscale without root belongs to the account in use, and `login` starts by moving to
+ * an empty one: this user would be locked out halfway. The first sign-in uses `up`, which stays where it is. Only
+ * another account needs `login`, as root, and it takes the permission along.
+ */
+export function linuxLogin(exe: string, another: boolean): { file: string; args: string[] } | null {
+  const user = userName();
+  // Said every time: without the flag, both commands take the permission away.
+  const flags = ['--timeout=10m', ...(user ? [`--operator=${user}`] : [])];
+  return another ? rootCommand(exe, ['login', ...flags]) : { file: exe, args: ['up', ...flags] };
+}
+
 export class TailscaleCli {
   private whoisCache = new Map<string, { at: number; value: TsWhois | null }>();
   private loginChild: ChildProcess | null = null;
@@ -234,11 +252,13 @@ export class TailscaleCli {
    * It first moves to an empty profile, so a login that is dropped leaves the PC signed out. `onExit` tells how it
    * ended, unless it was cancelled.
    */
-  login(onExit?: (ok: boolean) => void): Promise<string> {
+  login(onExit?: (ok: boolean) => void, another = false): Promise<string> {
     const exe = this.exe();
     this.cancelLogin();
     return new Promise((resolve, reject) => {
-      const child = spawn(exe, ['login', '--timeout=10m'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      const command = process.platform === 'linux' ? linuxLogin(exe, another) : { file: exe, args: ['login', '--timeout=10m'] };
+      if (!command) return reject(new RootError('no-window'));
+      const child = spawn(command.file, command.args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: outsideEnv() });
       this.loginChild = child;
       let buffer = '';
       let settled = false;
@@ -267,6 +287,8 @@ export class TailscaleCli {
           settled = true;
           // Exit 0 without a URL: the node was already logged in (or the login completed at once).
           if (code === 0) resolve('');
+          else if (command.file !== exe && (code === 126 || code === 127)) reject(new RootError(rootResult(code)));
+          else if (process.platform === 'linux' && needsOperator(buffer)) reject(new TailscaleOperatorError('Tailscale did not allow this user'));
           else reject(new Error(buffer.trim().split('\n').pop() || `tailscale login exited with ${code}`));
         }
       });

@@ -17,7 +17,7 @@
     "build:main": "esbuild src/main/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/main/index.cjs --external:electron --define:__CAPIVARII_DEV__=false --minify-syntax",
     "build:main:dev": "esbuild src/main/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/main/index.cjs --external:electron --define:__CAPIVARII_DEV__=true",
     "build:dev": "npm run build:stage:if-missing && npm run build:main:dev && npm run build:preload && npm run build:renderer",
-    "pack:dev": "npm run build:dev && electron-builder --win --x64 --dir --config.directories.output=release-dev",
+    "pack:dev": "npm run build:dev && electron-builder --x64 --dir --config.directories.output=release-dev",
     "test:online": "node scripts/test-online.mjs",
     "test:invites": "node scripts/test-invites.mjs",
     "test:network": "node scripts/test-network.mjs",
