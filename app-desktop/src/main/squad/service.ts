@@ -9,6 +9,7 @@ import { EmulatorManager } from '../emulators/manager.js';
 import { EmulatorDownloader } from '../emulators/downloader.js';
 import { cemuArgs } from '../emulators/cemuConfig.js';
 import { WindowsSteam } from '../steam/client.js';
+import { LinuxSteam } from '../steam/linuxClient.js';
 import { FakeSteam, FakeTool } from '../steam/fakeSteam.js';
 import { HostStream } from '../steam/hostStream.js';
 import { SteamMode } from '../steam/mode.js';
@@ -186,7 +187,7 @@ export class SquadService {
       const dir = process.env.CAPIVARII_FAKE_STEAM || null;
       return (this.steamMode = new SteamMode(new FakeSteam(dir), new FakeTool(dir || '', process.env.CAPIVARII_FAKE_RPW || ''), deps));
     }
-    return (this.steamMode = new SteamMode(new WindowsSteam(), new DownloadedTool(path.join(EmulatorDownloader.getBaseDir(), '..', 'tools')), deps));
+    return (this.steamMode = new SteamMode(process.platform === 'linux' ? new LinuxSteam() : new WindowsSteam(), new DownloadedTool(path.join(EmulatorDownloader.getBaseDir(), '..', 'tools')), deps));
   }
 
   steamAccounts() {

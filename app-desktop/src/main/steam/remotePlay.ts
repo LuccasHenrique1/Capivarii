@@ -6,14 +6,34 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { outsideEnv } from '../emulators/linuxPaths.js';
 import { isInviteLink, isSteamId } from '../../shared/steam.js';
 
-export const TOOL_BUILD = {
+export interface ToolBuild {
+  build: string;
+  url: string;
+  sha256: string;
+  bytes: number;
+  /** The download is the program itself, with this name. Otherwise it is a .zip with RemotePlayWhatever.exe. */
+  program?: string;
+}
+
+const LINUX_BUILD: ToolBuild = {
+  build: '144',
+  url: 'https://github.com/Casual-Gamer8001/RemotePlayWhatever/releases/download/build-144/RemotePlayWhatever-linux-x86_64.AppImage',
+  sha256: 'e8d1326ce7770a77539f67efe8f26f76c772d3fd05535aa97fd078322cf7744e',
+  bytes: 33_315_320,
+  program: 'RemotePlayWhatever.AppImage',
+};
+
+const WINDOWS_BUILD: ToolBuild = {
   build: '144',
   url: 'https://github.com/Casual-Gamer8001/RemotePlayWhatever/releases/download/build-144/RemotePlayWhatever-win64.zip',
   sha256: 'e6875bdff69265d65183055a62f2b2ba02d21a4d94e0253d535e97e5ac10b87b',
   bytes: 5_657_492,
 };
+
+export const TOOL_BUILD = process.platform === 'linux' ? LINUX_BUILD : WINDOWS_BUILD;
 
 export interface ToolCommand {
   file: string;
@@ -28,13 +48,13 @@ export interface SteamTool {
 }
 
 export class DownloadedTool implements SteamTool {
-  constructor(private readonly base: string, private readonly from = TOOL_BUILD) {}
+  constructor(private readonly base: string, private readonly from: ToolBuild = TOOL_BUILD) {}
 
   private get dir() {
     return path.join(this.base, `RemotePlayWhatever-${this.from.build}`);
   }
   private get exe() {
-    return path.join(this.dir, 'RemotePlayWhatever.exe');
+    return path.join(this.dir, this.from.program || 'RemotePlayWhatever.exe');
   }
 
   ready() {
@@ -42,7 +62,7 @@ export class DownloadedTool implements SteamTool {
   }
 
   command(): ToolCommand {
-    return { file: this.exe, args: ['--serve'] };
+    return { file: this.exe, args: ['--serve'], env: outsideEnv() };
   }
 
   async install() {
@@ -64,8 +84,14 @@ export class DownloadedTool implements SteamTool {
     try {
       const zip = path.join(temp, 'tool.zip');
       const files = path.join(temp, 'files');
-      fs.writeFileSync(zip, data);
       fs.mkdirSync(files);
+      if (this.from.program) {
+        fs.writeFileSync(path.join(files, this.from.program), data, { mode: 0o755 });
+        fs.rmSync(this.dir, { recursive: true, force: true });
+        fs.renameSync(files, this.dir);
+        return;
+      }
+      fs.writeFileSync(zip, data);
       const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
       await new Promise<void>((ok, no) => execFile(tar, ['-xf', zip, '-C', files], { windowsHide: true, timeout: 60_000 }, (err) => (err ? no(err) : ok())));
       if (!fs.existsSync(path.join(files, 'RemotePlayWhatever.exe'))) throw new Error('the program is not in the archive');

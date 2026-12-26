@@ -14,7 +14,7 @@ if (process.platform !== 'linux') {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capivarii-linux-'));
 const src = (f) => JSON.stringify(path.join(root, 'src/main', f));
-fs.writeFileSync(path.join(dir, 'entry.ts'), ['emulators/linuxPaths.ts', 'emulators/linuxControllers.ts', 'emulators/x11.ts', 'online/eden.ts', 'online/linuxSetup.ts', 'online/tailscale.ts'].map((f) => `export * from ${src(f)};`).join('\n'));
+fs.writeFileSync(path.join(dir, 'entry.ts'), ['emulators/linuxPaths.ts', 'emulators/linuxControllers.ts', 'emulators/x11.ts', 'online/eden.ts', 'online/linuxSetup.ts', 'online/tailscale.ts', 'emulators/linuxPads.ts', 'emulators/cemuConfig.ts', 'steam/linuxClient.ts', 'steam/shortcuts.ts'].map((f) => `export * from ${src(f)};`).join('\n'));
 await build({ entryPoints: [path.join(dir, 'entry.ts')], bundle: true, platform: 'node', format: 'esm', outfile: path.join(dir, 'bundle.mjs'), logLevel: 'error' });
 const m = await import(pathToFileURL(path.join(dir, 'bundle.mjs')).href);
 
@@ -103,6 +103,33 @@ check('melonDS: first settings', text('melon', 'melonDS.toml').includes('[Instan
 fs.writeFileSync(path.join(melon, 'melonDS.toml'), 'mine = 1\n');
 m.configureMelonDs(melon);
 check("melonDS: the user's file stays", text('melon', 'melonDS.toml'), 'mine = 1\n');
+
+// --- Steam ---
+const log = (...l) => l.map(([at, state, user]) => `[2026-12-26 ${at}] [${state}, 4, 3] [U:1:${user}] text`).join('\n') + '\n[2026-12-26 23:59:59] CClientJob: something else\n';
+const at = (h) => new Date(2026, 11, 26, h).getTime();
+check('Steam: signed in', m.signedInUser(log(['10:00:00', 'Logging On', 5], ['10:00:01', 'Logged On', 5]), at(9)), '5');
+check('Steam: a line from before it started says nothing', m.signedInUser(log(['10:00:01', 'Logged On', 5]), at(11)), null);
+check('Steam: signed out since', m.signedInUser(log(['10:00:01', 'Logged On', 5], ['10:30:00', 'Logged Off', 5]), at(9)), null);
+check('Steam: the game it is running', [m.runningGame([['reaper', 'SteamLaunch', 'AppId=440', '--', 'x']]), m.runningGame([['reaper', '-x']])], [440, 0]);
+check('Steam: none here', (await new m.LinuxSteam(path.join(dir, 'nobody')).info()).dir, null);
+const wiiu = { key: 'k', title: 'T', exe: '/opt/cemu.AppImage', args: ['-f', '-g', "/jogos/Mario's $1.wua"] };
+check('Steam: the options survive a shell', m.listShortcuts(m.addShortcuts(null, [wiiu]))[0], { appid: m.shortcutId('k'), name: 'T', exe: '"/opt/cemu.AppImage"', options: "GDK_BACKEND=x11 %command% -f -g '/jogos/Mario'\\''s $1.wua'" });
+check('Steam: Flatpak Cemu', m.listShortcuts(m.addShortcuts(null, [{ ...wiiu, exe: 'flatpak run info.cemu.Cemu', args: ['-f'] }]))[0].options, 'GDK_BACKEND=x11 %command% run info.cemu.Cemu -f');
+
+// --- Cemu's controllers ---
+const DEVICES = `I: Bus=0003 Vendor=045e Product=028e Version=0110\nN: Name="Microsoft X-Box 360 pad"\nH: Handlers=event20 js0 \n\nI: Bus=0003 Vendor=046d Product=c08b Version=0111\nN: Name="Mouse"\nH: Handlers=mouse0 event3\n`;
+const pads = m.parsePads(DEVICES);
+check('only controllers are listed', pads.map((p) => p.name), ['Microsoft X-Box 360 pad']);
+check('SDL identity, without the checksum of the name', m.sdlGuid(pads[0]).replace(/^(.{4}).{4}/, '$1----'), '0300----5e0400008e02000010010000');
+process.env.XDG_CONFIG_HOME = path.join(dir, 'cemucfg');
+m.configureCemu('/opt/cemu.AppImage', false);
+const profile = (i) => path.join(dir, 'cemucfg/Cemu/controllerProfiles', `controller${i}.xml`);
+check('Cemu: four players on SDL', [0, 1, 2, 3].map((i) => fs.readFileSync(profile(i), 'utf8').includes(`<uuid>0_${m.sdlGuid(m.steamPad(i))}</uuid>`)), [true, true, true, true]);
+fs.writeFileSync(profile(1), 'mine');
+fs.rmSync(profile(2));
+m.configureCemu('/opt/cemu.AppImage', false);
+check("Cemu: once the user changed one, all stay", [fs.readFileSync(profile(1), 'utf8'), fs.existsSync(profile(2))], ['mine', false]);
+delete process.env.XDG_CONFIG_HOME;
 
 // --- Running programs ---
 const fake = path.join(dir, 'Eden-Test.AppImage');

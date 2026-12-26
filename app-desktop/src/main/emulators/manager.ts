@@ -9,7 +9,7 @@ import { addPcsx2Gamepad, pcsx2WindowsDataDir, saveOnClose } from './pcsx2Config
 import { cemuArgs, configureCemu } from './cemuConfig.js';
 import { configureDolphin, configureMelonDs, configureMgba } from './linuxControllers.js';
 import { AZAHAR_QUIET, azaharConfigPath, EDEN_QUIET, edenConfigPath, isEdenExe, quietQtSettings } from '../online/eden.js';
-import { linuxConfigDir, linuxProcessTree, emulatorEnv } from './linuxPaths.js';
+import { linuxConfigDir, linuxPrograms, linuxProcessTree, emulatorEnv } from './linuxPaths.js';
 import { askToClose, savePlan, saveState } from './gameExit.js';
 
 export interface EmulatorInfo {
@@ -124,6 +124,8 @@ export class EmulatorManager {
 
   /** Process ids of a program, by its file name. */
   private static running(exe: string): Promise<number[]> {
+    // An AppImage starts as a copy of its file and turns into the emulator inside: only that one counts.
+    if (process.platform === 'linux') return Promise.resolve(linuxPrograms(exe.startsWith('flatpak ') ? exe.split('.').pop()! : path.basename(exe).replace(/[-_.].*$/, '')));
     const tasklist = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tasklist.exe');
     return new Promise((resolve) =>
       execFile(tasklist, ['/FI', `IMAGENAME eq ${path.basename(exe)}`, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 8000 }, (err, out) =>
@@ -674,7 +676,6 @@ export class EmulatorManager {
 
   /** Cemu's first settings and controllers. A failure here is no reason not to open the game. */
   static configureCemu(exe: string): void {
-    if (exe.startsWith('flatpak')) return;
     try {
       configureCemu(exe, exe === EmulatorDownloader.getManagedPath('WiiU'));
     } catch (err) {

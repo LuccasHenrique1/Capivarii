@@ -31,6 +31,19 @@ export function linuxProcesses(names: string[]): { pid: number; args: string[] }
   return found;
 }
 
+/** Process ids of the programs whose own file has this name, whatever they were called with. */
+export function linuxPrograms(name: string): number[] {
+  return linuxProcesses([name.toLowerCase()])
+    .map((p) => p.pid)
+    .filter((pid) => {
+      try {
+        return path.basename(fs.readlinkSync(`/proc/${pid}/exe`)).toLowerCase() === name.toLowerCase();
+      } catch {
+        return false;
+      }
+    });
+}
+
 /** A process and everything it started: an AppImage runs the emulator as its child. */
 export function linuxProcessTree(pid: number): number[] {
   const children = new Map<number, number[]>();

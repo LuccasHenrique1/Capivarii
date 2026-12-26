@@ -92,7 +92,13 @@ export const shortcutId = (key: string) => (crc32(`capivarii:${key}`) | 0x800000
 export const runGameId = (appid: number) => ((BigInt(appid >>> 0) << 32n) | 0x02000000n).toString();
 
 /** Arguments as one command line: Windows paths cannot hold a quote, so quoting what has a space is enough. */
-const commandLine = (args: string[]) => args.map((a) => (/[\s&()]/.test(a) ? `"${a}"` : a)).join(' ');
+const windowsLine = (args: string[]) => args.map((a) => (/[\s&()]/.test(a) ? `"${a}"` : a)).join(' ');
+
+/**
+ * On Linux Steam hands the line to a shell, so what a shell would read into is held in single quotes. Cemu goes through
+ * XWayland, where Steam's overlay and the request to close its window work.
+ */
+export const linuxLine = (args: string[]) => `GDK_BACKEND=x11 %command% ${args.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ')}`;
 
 const field = (entries: Entry[], key: string) => entries.find((e) => e.key.toLowerCase() === key.toLowerCase());
 function put(entries: Entry[], key: string, value: Value) {
@@ -102,13 +108,17 @@ function put(entries: Entry[], key: string, value: Value) {
 }
 
 function wanted(g: SteamGame): [string, Value][] {
+  if (g.exe.startsWith('flatpak ')) {
+    const [, ...first] = g.exe.split(' ');
+    return wanted({ ...g, exe: '/usr/bin/flatpak', args: [...first, ...g.args] });
+  }
   const dir = g.exe.replace(/[\\/][^\\/]*$/, '');
   return [
     ['appid', shortcutId(g.key) | 0],
     ['AppName', toBytes(g.title)],
     ['Exe', toBytes(`"${g.exe}"`)],
     ['StartDir', toBytes(`"${dir}"`)],
-    ['LaunchOptions', toBytes(commandLine(g.args))],
+    ['LaunchOptions', toBytes(g.exe.startsWith('/') ? linuxLine(g.args) : windowsLine(g.args))],
   ];
 }
 
