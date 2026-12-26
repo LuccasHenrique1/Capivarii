@@ -8,7 +8,8 @@ import { EmulatorDownloader } from './downloader.js';
 import { addPcsx2Gamepad, pcsx2WindowsDataDir, saveOnClose } from './pcsx2Config.js';
 import { cemuArgs, configureCemu } from './cemuConfig.js';
 import { configureDolphin, configureMelonDs, configureMgba } from './linuxControllers.js';
-import { linuxConfigDir, linuxProcessTree } from './linuxPaths.js';
+import { AZAHAR_QUIET, azaharConfigPath, EDEN_QUIET, edenConfigPath, isEdenExe, quietQtSettings } from '../online/eden.js';
+import { linuxConfigDir, linuxProcessTree, emulatorEnv } from './linuxPaths.js';
 import { askToClose, savePlan, saveState } from './gameExit.js';
 
 export interface EmulatorInfo {
@@ -793,9 +794,11 @@ export class EmulatorManager {
           break;
         case '3DS':
           // Azahar / Citra: -f
+          this.firstSettings(() => quietQtSettings(azaharConfigPath(exePath), AZAHAR_QUIET));
           args.push(...(options.netplay ? [] : ['-f']), options.romPath);
           break;
         case 'Switch':
+          if (isEdenExe(exePath)) this.firstSettings(() => quietQtSettings(edenConfigPath(exePath), EDEN_QUIET));
           if (emuInfo.executablePath.toLowerCase().includes('eden') || emuInfo.executablePath.toLowerCase().includes('yuzu')) {
             const cli = options.edenCliJoin ? this.findEdenCli(emuInfo.executablePath) : null;
             if (cli) {
@@ -823,9 +826,9 @@ export class EmulatorManager {
       let child: any;
       if (exePath.startsWith('flatpak')) {
         const flatpakArgs = exePath.split(' ').slice(1);
-        child = spawn('flatpak', [...flatpakArgs, ...args], { stdio: 'ignore' });
+        child = spawn('flatpak', [...flatpakArgs, ...args], { stdio: 'ignore', env: emulatorEnv() });
       } else {
-        child = spawn(exePath, args, { stdio: 'ignore' });
+        child = spawn(exePath, args, { stdio: 'ignore', env: emulatorEnv() });
       }
 
       this.activeChild = child;

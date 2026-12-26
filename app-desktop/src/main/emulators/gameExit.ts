@@ -7,6 +7,8 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { linuxProcessTree } from './linuxPaths.js';
+import { closeX11Windows } from './x11.js';
 
 const VK: Record<string, number> = { Shift: 0x10, Ctrl: 0x11, F8: 0x77, C: 0x43 };
 
@@ -109,12 +111,24 @@ export function pressIn(pid: number, keys: string[]): Promise<string> {
   });
 }
 
+function terminate(pid: number) {
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {
+    // already gone
+  }
+}
+
 /** Asks the program's window to close, as its X button does. */
 export function askToClose(pid: number): Promise<void> {
+  if (process.platform === 'linux') {
+    // Many emulators ignore SIGTERM (SDL keeps it for itself), and the others may end without writing the save file.
+    return closeX11Windows(linuxProcessTree(pid)).then((asked) => {
+      if (!asked) terminate(pid);
+    });
+  }
   if (process.platform !== 'win32') {
-    try {
-      process.kill(pid, 'SIGTERM');
-    } catch {}
+    terminate(pid);
     return Promise.resolve();
   }
   return new Promise((resolve) => execFile('taskkill.exe', ['/PID', String(pid)], { windowsHide: true }, () => resolve()));

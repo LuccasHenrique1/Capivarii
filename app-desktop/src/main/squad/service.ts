@@ -158,8 +158,8 @@ export class SquadService {
       this.emulators = { at: Date.now(), found: Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.isInstalled])) };
     }
     if (this.emulators.found[console]) return { state: 'ready', percent: 0 };
-    // Eden is not in the installer, so there is nothing to wait for. A failed download may be tried again.
-    if (console === 'Switch' || (job?.state === 'failed' && Date.now() - job.at < 30_000)) return { state: 'failed', percent: 0 };
+    // Without a download (Eden on Windows) there is nothing to wait for. A failed one may be tried again.
+    if (!EmulatorDownloader.canDownload(console) || (job?.state === 'failed' && Date.now() - job.at < 30_000)) return { state: 'failed', percent: 0 };
     return { state: 'missing', percent: 0 };
   }
 

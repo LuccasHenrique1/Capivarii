@@ -64,7 +64,7 @@ let currentView: SettingsView = 'general';
 let selectedTargetDir: string = '';
 
 // Mirrors EMULATOR_CATALOG in main/emulators/downloader.ts
-const AUTO_DOWNLOADABLE = new Set(['DS', 'GBA', 'PSP', '3DS', 'PS2', 'GameCube', 'Wii', 'WiiU']);
+const AUTO_DOWNLOADABLE = new Set(['DS', 'GBA', 'PSP', '3DS', 'PS2', 'GameCube', 'Wii', 'WiiU', ...(navigator.userAgent.includes('Linux') ? ['Switch'] : [])]);
 
 export const CONSOLES_LIST = [
   { id: 'Wii', name: 'Nintendo Wii', short: 'Wii', desc: 'RVL • Dolphin (Wiimote & GCPad)' },

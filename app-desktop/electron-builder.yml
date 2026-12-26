@@ -24,6 +24,10 @@ extraResources:
     to: "licenses/3d-models"
 
 linux:
+  # Not every distribution has unzip or 7z: melonDS comes in a .zip, and games may come in archives.
+  extraResources:
+    - from: "node_modules/7zip-bin/linux/${arch}/7za"
+      to: "bin/7za"
   maintainer: "Capivarii contributors"
   target:
     - target: AppImage

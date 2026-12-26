@@ -49,3 +49,32 @@ export function linuxProcessTree(pid: number): number[] {
   for (let i = 0; i < tree.length; i++) tree.push(...(children.get(tree[i]) || []));
   return tree;
 }
+
+/**
+ * The environment for programs this app starts. Inside its own AppImage, the app runs with library and data folders
+ * that point into the AppImage: another program given those may load the wrong libraries and not open.
+ */
+export function outsideEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const mount = env.APPDIR;
+  if (process.platform !== 'linux' || !mount) return env;
+  const clean = { ...env };
+  for (const name of ['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD']) delete clean[name];
+  for (const name of ['PATH', 'LD_LIBRARY_PATH', 'XDG_DATA_DIRS', 'GSETTINGS_SCHEMA_DIR']) {
+    if (clean[name] === undefined) continue;
+    const kept = clean[name]!.split(':').filter((p) => p && p !== mount && !p.startsWith(`${mount}/`));
+    if (kept.length) clean[name] = kept.join(':');
+    else delete clean[name];
+  }
+  return clean;
+}
+
+/**
+ * What an emulator starts with. The X11 side (XWayland on a Wayland desktop) is what lets the app ask its window to
+ * close, and Azahar has no OpenGL at all on Wayland. Some AppImages would also ask about updates on top of the game,
+ * and an emulator that updates by itself no longer matches the friends' version.
+ */
+export function emulatorEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  if (process.platform !== 'linux') return env;
+  const x11 = env.DISPLAY ? { QT_QPA_PLATFORM: 'xcb', SDL_VIDEODRIVER: 'x11', SDL_VIDEO_DRIVER: 'x11', GDK_BACKEND: 'x11' } : {};
+  return { ...outsideEnv(env), ...x11, DISABLE_AUTO_UPDATES: '1' };
+}

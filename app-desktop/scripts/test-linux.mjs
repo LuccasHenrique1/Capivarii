@@ -14,7 +14,7 @@ if (process.platform !== 'linux') {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capivarii-linux-'));
 const src = (f) => JSON.stringify(path.join(root, 'src/main', f));
-fs.writeFileSync(path.join(dir, 'entry.ts'), ['emulators/linuxPaths.ts', 'emulators/linuxControllers.ts', 'online/eden.ts'].map((f) => `export * from ${src(f)};`).join('\n'));
+fs.writeFileSync(path.join(dir, 'entry.ts'), ['emulators/linuxPaths.ts', 'emulators/linuxControllers.ts', 'emulators/x11.ts', 'online/eden.ts'].map((f) => `export * from ${src(f)};`).join('\n'));
 await build({ entryPoints: [path.join(dir, 'entry.ts')], bundle: true, platform: 'node', format: 'esm', outfile: path.join(dir, 'bundle.mjs'), logLevel: 'error' });
 const m = await import(pathToFileURL(path.join(dir, 'bundle.mjs')).href);
 
@@ -38,6 +38,30 @@ check('without XDG_CONFIG_HOME: ~/.config', m.linuxConfigDir('/usr/bin/x', 'x'),
 // --- Eden ---
 check('Eden is recognized', ['/usr/bin/eden', APPIMAGE, 'flatpak run dev.eden_emu.eden', '/usr/bin/ryujinx', '/opt/edenish.AppImage'].map(m.isEdenExe), [true, true, true, false, false]);
 check('the AppImage hosts a room', m.roomCommandFor(APPIMAGE), { exe: APPIMAGE, leadingArgs: ['--room'] });
+
+// --- Programs started from inside our own AppImage ---
+const inside = m.outsideEnv({ APPDIR: '/tmp/.mount_x', APPIMAGE: '/a', HOME: '/h', PATH: '/tmp/.mount_x:/tmp/.mount_x/usr/sbin:/usr/bin', LD_LIBRARY_PATH: '/tmp/.mount_x/usr/lib' });
+check('our AppImage folders stay out of the emulators', inside, { HOME: '/h', PATH: '/usr/bin' });
+check('outside an AppImage nothing changes', m.outsideEnv({ PATH: '/usr/bin', LD_LIBRARY_PATH: '/x' }), { PATH: '/usr/bin', LD_LIBRARY_PATH: '/x' });
+
+const started = m.emulatorEnv({ DISPLAY: ':0', QT_QPA_PLATFORM: 'wayland', PATH: '/usr/bin' });
+check('emulators run on the X11 side, without update questions', [started.QT_QPA_PLATFORM, started.SDL_VIDEODRIVER, started.DISABLE_AUTO_UPDATES, started.PATH], ['xcb', 'x11', '1', '/usr/bin']);
+check('without X11 the display is left alone', m.emulatorEnv({ QT_QPA_PLATFORM: 'wayland' }).QT_QPA_PLATFORM, 'wayland');
+
+// --- Eden and Azahar: questions ---
+const qt = path.join(dir, 'qt', 'qt-config.ini');
+m.quietQtSettings(qt, m.EDEN_QUIET);
+check('Eden: no questions from the first run', ['[UI]', 'confirmStop=2', 'confirmStop\\default=false', 'check_for_updates=false'].every((l) => text('qt', 'qt-config.ini').split('\n').includes(l)));
+fs.writeFileSync(qt, '[UI]\nconfirmClose=true\nconfirmClose\\default=false\n');
+m.quietQtSettings(qt, { UI: { confirmClose: 'false' } });
+check("a choice of the user stays", text('qt', 'qt-config.ini'), '[UI]\nconfirmClose=true\nconfirmClose\\default=false\n');
+
+// --- X11 ---
+const field = (t) => [Buffer.from([t.length >> 8, t.length & 255]), Buffer.from(t, 'latin1')];
+const auth = (number, cookie) => Buffer.concat([Buffer.from([1, 0]), ...field('pc'), ...field(number), ...field('MIT-MAGIC-COOKIE-1'), ...field(cookie)]);
+check('Xauthority: the cookie of this display', m.xauthCookie(Buffer.concat([auth('1', 'one'), auth('0', 'zero')]), '0')?.toString(), 'zero');
+check('Xauthority: cut short', m.xauthCookie(auth('0', 'zero').subarray(0, 12), '0'), null);
+check('no X11: nothing was asked to close', await (async () => { const d = process.env.DISPLAY; delete process.env.DISPLAY; const n = await m.closeX11Windows([1]); if (d) process.env.DISPLAY = d; return n; })(), 0);
 
 // --- Dolphin ---
 const dolphin = path.join(dir, 'dolphin');

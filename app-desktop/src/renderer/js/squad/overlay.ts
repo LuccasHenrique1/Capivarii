@@ -228,7 +228,7 @@ function problemText(p: Problem, v: SquadView): { title: string; body: string; e
     case 'emulator':
       return p.detail === 'no-answer'
         ? { title: t('sq_p_noanswer', { names }), body: t('sq_p_noanswer_body'), without: p.who }
-        : { title: t('sq_p_emulator', { names, emulator }), body: t(p.game.console === 'Switch' ? 'sq_p_emulator_switch' : 'sq_p_emulator_body'), without: p.who };
+        : { title: t('sq_p_emulator', { names, emulator }), body: t(p.game.console === 'Switch' && !navigator.userAgent.includes('Linux') ? 'sq_p_emulator_switch' : 'sq_p_emulator_body'), without: p.who };
     case 'guests':
       return { title: t('sq_p_guests', { emulator, names }), body: t(capabilityOf(p.game.console).guests === 'duo' ? 'sq_p_guests_duo' : 'sq_p_guests_body'), without: p.who };
     case 'too-many':
